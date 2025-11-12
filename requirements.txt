@@ -1,0 +1,35 @@
+R Package Dependencies
+=======================
+
+This replication package requires R version 4.4.2 or higher.
+
+Required R packages (tested versions in parentheses):
+
+- data.table (1.16.4)
+- dplyr (1.1.4)
+- readstata13 (0.11.0)
+- ManyIV (0.0.2.9000) - Install from GitHub: devtools::install_github("kolesarm/ManyIV")
+- tidyr (1.3.1)
+- fixest (0.12.1)
+- ggplot2 (3.5.1)
+
+Installation Instructions
+=========================
+
+To install all required packages, run the following commands in R:
+
+# Install standard CRAN packages
+install.packages(c("data.table", "dplyr", "readstata13", "tidyr", "fixest", "ggplot2"))
+
+# Install ManyIV from GitHub (requires devtools)
+install.packages("devtools")
+devtools::install_github("kolesarm/ManyIV")
+
+Platform Information
+====================
+
+This code was tested on:
+- Operating System: macOS (aarch64-apple-darwin20)
+- R version: 4.4.2 (2024-10-31) "Pile of Leaves"
+
+The code should work on other platforms (Windows, Linux) with the same R and package versions.

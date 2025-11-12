@@ -1,0 +1,2219 @@
+
+***********************************************************************
+***********************************************************************
+*** What is a Patent Worth? Evidence from the U.S. Patent “Lottery” ***
+*** Joan Farre-Mensa, Deepak Hegde, and Alexander Ljungqvist        ***
+*** Journal of Finance, Forthcoming									***
+*** June 2019														***
+***********************************************************************
+***********************************************************************
+
+
+/* NOTE:
+
+Our NETS subscription does not permit us to post NETS data. Following the Editor's instruction, we can make available an estimation data file that is scrambled as follows:
+
+	set more off
+	set type double
+	* This is the unscrambled data.
+	use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData.dta", clear
+	keep NETS_data - founding_year_NETS
+	set seed 6252019
+	g random1 = runiform()
+	g random2 = runiform()
+	g random3 = runiform()
+	sort random1 random2 random3
+	drop random1 random2 random3
+	egen order = seq()
+	save "NETS_data_scrambled.dta", replace
+
+	set more off
+	set type double
+	use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData.dta", clear
+	foreach var of varlist NETS_data - founding_year_NETS {
+		replace `var' = .
+	}
+	egen order = seq()
+	merge 1:1 order using "NETS_data_scrambled.dta", update replace
+	drop order
+	save "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", replace
+	* This is the scrambled data used below.
+
+The code that follows, when executed on the unscrambled data, produces the tables in the published article and Internet Appendix. 
+When the code is executed on the scrambled data, in the case of those tables that use NETS data (listed below), the code produces random results. 
+However, users should still be able to understand and check the code's functionality. 
+
+Tables that use NETS data (which cannot be replicated using the scrambled data): 
+Table 1 (Panels A-B), Table 2 (cols. 2-3), Table 3 (col. 2), Table 4, Table 6, Figure 2.
+Table IA.1, Table IA.5, Table IA.6, Table IA.8, Table IA.9, Table IA.10, Table IA.12, Table IA.13 (rows 1-10).
+
+*/
+
+clear
+clear matrix
+clear mata
+set more off
+set maxvar 32767
+set matsize 10000
+
+*****
+* This code uses the following data files:
+* "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta" [described above]
+* "Farre-Mensa_Hegde_Ljungqvist_JF2019_DataForTableIA11.dta" 
+*****
+
+***********************************
+***********************************
+*** TABLE 1. Summary statistics	***
+***********************************
+***********************************
+
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+
+* Growth in sales and employment at application
+foreach x in emp sales {
+	g INITIAL_APP_`x'=.
+	g PREV1_APP_`x'=.
+	forvalues i=2000/2009 {
+		replace INITIAL_APP_`x'=total_`x'`i' if pat_appl_year==`i'
+		replace PREV1_APP_`x'=total_`x'`i' if pat_appl_year==`i'+1
+	}
+	g GROWTH_APP_`x'=INITIAL_APP_`x'/PREV1_APP_`x'-1
+	winsor GROWTH_APP_`x', gen(GROWTH_APP_`x'_w) p(0.01)
+}
+* Deflate the level of sales at application to 2001 USD
+g INITIAL_APP_sales_def=INITIAL_APP_sales if pat_appl_year==2001
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.015345975 if pat_appl_year==2002
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.035598211 if pat_appl_year==2003
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.064069825 if pat_appl_year==2004
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.098312182 if pat_appl_year==2005
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.132056386 if pat_appl_year==2006
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.162181703 if pat_appl_year==2007
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.184977533 if pat_appl_year==2008
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.193978422 if pat_appl_year==2009
+* Winsorize non-logged level variables that are not ratios at the 2% level. 
+* Only used for summary stats (used in logs in regressions).
+winsor INITIAL_APP_emp, gen(INITIAL_APP_emp_w) p(0.02)
+winsor INITIAL_APP_sales_def, gen(INITIAL_APP_sales_w) p(0.02)
+
+* Employment and sales growth after first-action 
+foreach x in emp sales {
+	g INITIAL_`x'=.
+	g YEAR1_`x'=.
+	g YEAR2_`x'=.
+	g YEAR3_`x'=.
+	g YEAR4_`x'=.
+	g YEAR5_`x'=.
+	forvalues i=2001/2011 {
+		replace INITIAL_`x'=total_`x'`i' if year_action==`i'
+		replace YEAR1_`x'=total_`x'`i' if year_action==`i'-1
+		replace YEAR2_`x'=total_`x'`i' if year_action==`i'-2
+		replace YEAR3_`x'=total_`x'`i' if year_action==`i'-3
+		replace YEAR4_`x'=total_`x'`i' if year_action==`i'-4
+		replace YEAR5_`x'=total_`x'`i' if year_action==`i'-5
+	}
+}
+foreach x in emp sales {
+	forvalues i=1/5 {
+		g GROWTH`i'_`x'=YEAR`i'_`x'/INITIAL_`x'-1
+		* Set growth=-1 if the firm dies
+		replace GROWTH`i'_`x'=- 1 if missing(YEAR`i'_`x') & !missing(INITIAL_`x') & (year_action+`i') <= 2011
+		winsor GROWTH`i'_`x', gen(GROWTH`i'_`x'_w) p(0.01)
+	}
+}
+
+* Age at application 
+g age_application=pat_appl_year-founding_year_NETS
+
+* Code patent security agreements (patent appl. pledged as collateral)
+g security_agreement_1=security_agreement
+	replace security_agreement_1=0 if lag_from_fa_dt>12 & lag_from_fa_dt~=. 
+g security_agreement_2=security_agreement
+	replace security_agreement_2=0 if lag_from_fa_dt>24 & lag_from_fa_dt~=. 
+g security_agreement_3=security_agreement
+	replace security_agreement_3=0 if lag_from_fa_dt>36 & lag_from_fa_dt~=. 
+g security_agreement_4=security_agreement
+	replace security_agreement_4=0 if lag_from_fa_dt>48 & lag_from_fa_dt~=. 
+g security_agreement_5=security_agreement
+	replace security_agreement_5=0 if lag_from_fa_dt>60 & lag_from_fa_dt~=. 
+
+* Sample definition
+xi: reghdfe PATENT_APPROVED INSTRUMENT, absorb(ind_year_fe state_num) vce(cluster gau)
+	g SAMPLE=e(sample)
+
+}
+
+
+*** Table 1
+
+capture log close
+log using "Table 1.smcl", replace
+
+tab PATENT_APPROVED if SAMPLE==1
+tabstat patent_claims if SAMPLE==1, by(PATENT_APPROVED) statistics(mean med sd) c(s)
+
+* Panel A
+tabstat age_application if SAMPLE==1, by(PATENT_APPROVED) statistics(med) c(s)
+tabstat INITIAL_APP_emp_w INITIAL_APP_sales_w if SAMPLE==1, by(PATENT_APPROVED) statistics(mean med sd) c(s)
+tabstat GROWTH_APP_emp_w GROWTH_APP_sales_w  if SAMPLE==1, by(PATENT_APPROVED) statistics(mean sd) c(s)
+
+* Panel B
+tabstat GROWTH1_emp_w GROWTH3_emp_w GROWTH5_emp_w if SAMPLE==1, by(PATENT_APPROVED) statistics(mean sd) c(s)
+tabstat GROWTH1_sales_w GROWTH3_sales_w GROWTH5_sales_w if SAMPLE==1, by(PATENT_APPROVED) statistics(mean sd) c(s)
+
+* Panel C
+tabstat total_patents_appl total_patents_approved approval_rate all_cites5 app_mean_cites5 if SAMPLE==1, by(PATENT_APPROVED) statistics(mean sd) c(s)
+
+* Panel D
+tabstat made_it_to_next_round IPO if SAMPLE==1, by(PATENT_APPROVED) statistics(mean) c(s)
+
+* Panel E
+tabstat security_agreement_1 security_agreement_3 security_agreement_5 if SAMPLE==1 & lag_from_fa_dt>=0, by(PATENT_APPROVED) statistics(mean) c(s)
+tabstat security_agreement_1 security_agreement_3 security_agreement_5 if SAMPLE==1 & lag_from_fa_dt>=0 & made_it_to_next_round==0, by(PATENT_APPROVED) statistics(mean) c(s)
+
+log close
+
+
+******************************************************************
+******************************************************************
+*** TABLE 2. Examiner Leniency: First-stage Results            ***
+*** FIGURE 1. Distribution of Patent Examiners' Approval Rates ***
+******************************************************************
+******************************************************************
+
+qui{
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+* Tech sub-class x year FE
+egen techsc_year_fe=group(pat_appl_year artsubcls)
+* Examiner grades
+egen exgrade_fe=group(grade_at_docketing)
+* Examiner tenure at docketing logged in months
+g ln_extenure=ln(1+tenure_at_docketingmonths_c)
+* No. of claims
+g ln_published_claims=ln(published_claims)
+
+* Growth in sales and employment at first-action
+foreach x in emp sales {
+	g INITIAL_`x'=.
+	g PREV1_`x'=.
+	forvalues i=2000/2011 {
+		replace INITIAL_`x'=total_`x'`i' if year_action==`i'
+		replace PREV1_`x'=total_`x'`i' if year_action==`i'+1
+	}
+	g GROWTH_FA_`x'=INITIAL_`x'/PREV1_`x'-1
+	winsor GROWTH_FA_`x', gen(GROWTH_FA_`x'_w) p(0.01)
+}
+* Deflate the level of sales at first-action to 2001 USD
+g INITIAL_sales_def=INITIAL_sales if year_action==2001
+replace INITIAL_sales_def=INITIAL_sales/1.015345975 if year_action==2002
+replace INITIAL_sales_def=INITIAL_sales/1.035598211 if year_action==2003
+replace INITIAL_sales_def=INITIAL_sales/1.064069825 if year_action==2004
+replace INITIAL_sales_def=INITIAL_sales/1.098312182 if year_action==2005
+replace INITIAL_sales_def=INITIAL_sales/1.132056386 if year_action==2006
+replace INITIAL_sales_def=INITIAL_sales/1.162181703 if year_action==2007
+replace INITIAL_sales_def=INITIAL_sales/1.184977533 if year_action==2008
+replace INITIAL_sales_def=INITIAL_sales/1.193978422 if year_action==2009
+* Employment is always > 0, but sales can be=0
+g ln_INITIAL_emp=ln(INITIAL_emp)
+g ln_INITIAL_sales=ln(1+INITIAL_sales_def)
+
+}
+
+*** Table 2
+
+capture log close
+log using "Table 2.smcl", replace
+
+* Column 1: Baseline
+xi: reghdfe PATENT_APPROVED INSTRUMENT, absorb(ind_year_fe state_num) vce(cluster gau)
+	outreg2 using "Table 2.xls", dec(3) replace keep(INSTRUMENT) noparen
+	test INSTRUMENT
+	g SAMPLE=e(sample)
+
+* Column 2: Controlling for company size at first-action
+xi: reghdfe PATENT_APPROVED INSTRUMENT ln_INITIAL_emp ln_INITIAL_sales, absorb(ind_year_fe state_num) vce(cluster gau)
+	outreg2 using "Table 2.xls", dec(3) append keep(INSTRUMENT ln_INITIAL_emp ln_INITIAL_sales) noparen
+	test INSTRUMENT
+
+* Column 3: Controlling for company growth at first-action
+xi: reghdfe PATENT_APPROVED INSTRUMENT GROWTH_FA_emp_w GROWTH_FA_sales_w, absorb(ind_year_fe state_num) vce(cluster gau)
+	outreg2 using "Table 2.xls", dec(3) append keep(INSTRUMENT GROWTH_FA_emp_w GROWTH_FA_sales_w) noparen
+	test INSTRUMENT
+
+* Column 4: Controlling for no. claims in application
+xi: reghdfe PATENT_APPROVED INSTRUMENT ln_published_claims, absorb(ind_year_fe state_num) vce(cluster gau)
+	outreg2 using "Table 2.xls", dec(3) append keep(INSTRUMENT ln_published_claims) noparen
+	test INSTRUMENT
+
+* Column 5: Controlling for technology subclass-year FE
+xi: reghdfe PATENT_APPROVED INSTRUMENT, absorb(ind_year_fe techsc_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 2.xls", dec(3) append keep(INSTRUMENT) noparen
+	test INSTRUMENT
+
+* Column 6: Controlling for technology subclass-year FE, seniority, and tenure
+xi: reghdfe PATENT_APPROVED INSTRUMENT i.exgrade_fe ln_extenure, absorb(ind_year_fe techsc_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 2.xls", dec(3) append keep(INSTRUMENT ln_extenure _Iexgrade_f_2 _Iexgrade_f_3 _Iexgrade_f_4 _Iexgrade_f_5 _Iexgrade_f_6 _Iexgrade_f_7) sortvar(INSTRUMENT ln_INITIAL_emp ln_INITIAL_sales GROWTH_FA_emp_w GROWTH_FA_sales_w ln_published_claims ln_extenure _Iexgrade_f_2 _Iexgrade_f_3 _Iexgrade_f_4 _Iexgrade_f_5 _Iexgrade_f_6 _Iexgrade_f_7) noparen
+	test INSTRUMENT
+
+log close
+
+*** Figure 1
+
+xi: areg INSTRUMENT if SAMPLE==1, absorb(ind_year_fe) robust cluster(gau)
+predict error if e(sample), residuals
+histogram error, frac start(-1) width(0.05) xtitle("Examiner approval rate (residual)")  xlabel(-1(0.5)1)
+graph export "Figure1.png", replace
+graph close
+
+
+*******************************************************
+*******************************************************
+*** TABLE 3. Examiner Leniency: Instrument Validity ***
+*******************************************************
+*******************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+* Tech sub-class x year FE
+egen techsc_year_fe=group(pat_appl_year artsubcls)
+* Examiner grades
+egen exgrade_fe=group(grade_at_docketing)
+* Examiner tenure at docketing logged in months
+g ln_extenure=ln(1+tenure_at_docketingmonths_c)
+* No. of claims
+g ln_published_claims=ln(published_claims)
+* Growth in sales and employment at application
+foreach x in emp sales {
+	g INITIAL_APP_`x'=.
+	g PREV1_APP_`x'=.
+	forvalues i=2000/2009 {
+		replace INITIAL_APP_`x'=total_`x'`i' if pat_appl_year==`i'
+		replace PREV1_APP_`x'=total_`x'`i' if pat_appl_year==`i'+1
+	}
+	g GROWTH_APP_`x'=INITIAL_APP_`x'/PREV1_APP_`x'-1
+	winsor GROWTH_APP_`x', gen(GROWTH_APP_`x'_w) p(0.01)
+}
+* Deflate the level of sales at application to 2001 USD
+g INITIAL_APP_sales_def=INITIAL_APP_sales if pat_appl_year==2001
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.015345975 if pat_appl_year==2002
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.035598211 if pat_appl_year==2003
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.064069825 if pat_appl_year==2004
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.098312182 if pat_appl_year==2005
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.132056386 if pat_appl_year==2006
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.162181703 if pat_appl_year==2007
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.184977533 if pat_appl_year==2008
+replace INITIAL_APP_sales_def=INITIAL_APP_sales/1.193978422 if pat_appl_year==2009
+* Employment is always > 0, but sales can be=0
+g ln_INITIAL_APP_emp=ln(INITIAL_APP_emp)
+g ln_INITIAL_APP_sales=ln(1+INITIAL_APP_sales_def)
+
+* Patent application outcomes in European Patent Office and Japanese Patent Office
+g grant_eu=(eu_grant==1) if !missing(eu_app_number)
+g grant_jp=(jp_grant==1) if !missing(jp_app_number)
+
+}
+
+*** Table 3
+
+capture log close
+log using "Table 3.smcl", replace
+
+* Column 1: Controlling for company size at application
+xi: reghdfe INSTRUMENT ln_INITIAL_APP_emp ln_INITIAL_APP_sales, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 3.xls", dec(3) replace keep(ln_INITIAL_APP_emp ln_INITIAL_APP_sales) noparen
+
+* Column 2: Controlling for company growth at application
+xi: reghdfe INSTRUMENT GROWTH_APP_emp_w GROWTH_APP_sales_w, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 3.xls", dec(3) append keep(GROWTH_APP_emp_w GROWTH_APP_sales_w) noparen
+
+* Column 3: Controlling for no. claims in application
+xi: reghdfe INSTRUMENT ln_published_claims, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 3.xls", dec(3) append keep(ln_published_claims) noparen
+
+* Column 4: Controlling for technology subclass-year FE, seniority, and tenure
+xi: reghdfe INSTRUMENT i.exgrade_fe ln_extenure, absorb(ind_year_fe state_fe techsc_year_fe) vce(cluster gau)
+	outreg2 using "Table 3.xls", dec(3) append keep(ln_extenure _Iexgrade_f_2 _Iexgrade_f_3 _Iexgrade_f_4 _Iexgrade_f_5 _Iexgrade_f_6 _Iexgrade_f_7) sortvar(ln_INITIAL_APP_emp ln_INITIAL_APP_sales GROWTH_APP_emp_w GROWTH_APP_sales_w ln_published_claims ln_extenure _Iexgrade_f_2 _Iexgrade_f_3 _Iexgrade_f_4 _Iexgrade_f_5 _Iexgrade_f_6 _Iexgrade_f_7) noparen
+
+* Column 5: Controlling for outcome in European Patent Office
+xi: reghdfe INSTRUMENT grant_eu, absorb(ind_year_fe state_fe techsc_year_fe) vce(cluster gau)
+	outreg2 using "Table 3.xls", dec(3) append keep(grant_eu) noparen
+
+* Column 6: Controlling for outcome in Japanese Patent Office
+xi: reghdfe INSTRUMENT grant_jp, absorb(ind_year_fe state_fe techsc_year_fe) vce(cluster gau)
+	outreg2 using "Table 3.xls", dec(3) append keep(grant_jp) noparen
+	
+log close
+
+	
+
+******************************************************************************************************************************
+******************************************************************************************************************************
+*** TABLE 4, PANELS A & B. How Does a Startup's First Patent Application Affect Employment Growth & Sales Growth? 		   ***
+*** TABLE IA.5, PANELS A & B. How Does a Startup's First Patent Application Affect Employment Growth & Sales Growth? - OLS ***
+*** TABLE IA.6. Effects of the First Patent Application on Employment and Sales Growth Controlling for Review Speed.       ***
+*** TABLE IA.13. Cross-Industry Differences in the Effects of a First Patent Application. (Rows 1-10)					   ***
+*** FIGURE 2. The Effect of Patent Grants on Startup Growth. (Table 4 estimates and confidence interv. plotted in Excel.)  ***
+******************************************************************************************************************************
+******************************************************************************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+
+* Employment and sales growth after first-action 
+foreach x in emp sales {
+	g INITIAL_`x'=.
+	g YEAR1_`x'=.
+	g YEAR2_`x'=.
+	g YEAR3_`x'=.
+	g YEAR4_`x'=.
+	g YEAR5_`x'=.
+	forvalues i=2001/2011 {
+		replace INITIAL_`x'=total_`x'`i' if year_action==`i'
+		replace YEAR1_`x'=total_`x'`i' if year_action==`i'-1
+		replace YEAR2_`x'=total_`x'`i' if year_action==`i'-2
+		replace YEAR3_`x'=total_`x'`i' if year_action==`i'-3
+		replace YEAR4_`x'=total_`x'`i' if year_action==`i'-4
+		replace YEAR5_`x'=total_`x'`i' if year_action==`i'-5
+	}
+}
+foreach x in emp sales {
+	forvalues i=1/5 {
+		g GROWTH`i'_`x'=YEAR`i'_`x'/INITIAL_`x'-1
+		* Set growth=-1 if the firm dies
+		replace GROWTH`i'_`x'=- 1 if missing(YEAR`i'_`x') & !missing(INITIAL_`x') & (year_action+`i') <= 2011
+		winsor GROWTH`i'_`x', gen(GROWTH`i'_`x'_w) p(0.01)
+	}
+}
+
+* Deflate the level of sales at first-action to 2001 USD
+g INITIAL_sales_def=INITIAL_sales if year_action==2001
+replace INITIAL_sales_def=INITIAL_sales/1.015345975 if year_action==2002
+replace INITIAL_sales_def=INITIAL_sales/1.035598211 if year_action==2003
+replace INITIAL_sales_def=INITIAL_sales/1.064069825 if year_action==2004
+replace INITIAL_sales_def=INITIAL_sales/1.098312182 if year_action==2005
+replace INITIAL_sales_def=INITIAL_sales/1.132056386 if year_action==2006
+replace INITIAL_sales_def=INITIAL_sales/1.162181703 if year_action==2007
+replace INITIAL_sales_def=INITIAL_sales/1.184977533 if year_action==2008
+replace INITIAL_sales_def=INITIAL_sales/1.193978422 if year_action==2009
+* Employment is always > 0, but sales can be=0
+g ln_INITIAL_emp=ln(INITIAL_emp)
+g ln_INITIAL_sales=ln(1+INITIAL_sales_def)
+
+}
+
+capture log close
+log using "Table 4_A_B & Table IA.5_A_B.smcl", replace
+
+*** Table 4 (Panels A & B) and Table IA.5 (Panels A & B)
+
+** Panel A: Employment growth
+forvalues i=1(1)5 {
+	di "*******************"
+	di "**** `i' years ****"
+	di "*******************"
+
+	* 2SLS
+	xi: reghdfe GROWTH`i'_emp_w ln_INITIAL_emp (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table 4A.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		else outreg2 using "Table 4A.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		g SAMPLE=e(sample)
+
+	su GROWTH`i'_emp_w if SAMPLE==1, de
+	
+	* OLS
+	xi: reghdfe GROWTH`i'_emp_w PATENT_APPROVED ln_INITIAL_emp, absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.5A.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		else outreg2 using "Table IA.5A.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+	
+	drop SAMPLE
+}
+** Panel B: Sales growth
+forvalues i=1(1)5 {
+	di "*******************"
+	di "**** `i' years ****"
+	di "*******************"
+
+	* 2SLS
+	xi: reghdfe GROWTH`i'_sales_w ln_INITIAL_sales (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table 4B.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+		else outreg2 using "Table 4B.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+		g SAMPLE=e(sample)
+
+	su GROWTH`i'_sales_w if SAMPLE==1, de
+
+	* OLS
+	xi: reghdfe GROWTH`i'_sales_w PATENT_APPROVED ln_INITIAL_sales, absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.5B.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+		else outreg2 using "Table IA.5B.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+
+	drop SAMPLE
+}
+
+*** Table IA.6.
+
+g LAG_APP_TO_FIRST_ACTION=(fa_faom_dt-appl_dt)/365.25
+g INSTRUMENT_LAG=(dock_dt-appl_dt)/365.25+mean_faom_lag
+
+capture log close
+log using "Table IA.6.smcl", replace
+
+foreach x in emp sales {
+	global CONTROLS="ln_INITIAL_`x'"
+	forvalues i=1(1)5 {
+		di ("****************************")
+		di ("   `x' **** `i'")
+		di ("****************************")
+
+		xi: reghdfe GROWTH`i'_`x'_w $CONTROLS (PATENT_APPROVED LAG_APP_TO_FIRST_ACTION=INSTRUMENT INSTRUMENT_LAG), absorb(ind_year_fe state_fe) vce(cluster gau)
+			if `i'==1 & "`x'"=="emp" outreg2 using "Table IA.6.xls", dec(3) replace keep(PATENT_APPROVED LAG_APP_TO_FIRST_ACTION ln_INITIAL_`x') noparen
+			else outreg2 using "Table IA.6.xls", dec(3) append keep(PATENT_APPROVED LAG_APP_TO_FIRST_ACTION ln_INITIAL_`x') noparen
+			g SAMPLE=e(sample)
+
+		su GROWTH`i'_`x'_w if SAMPLE==1, de
+			drop SAMPLE
+	}
+}
+
+log close
+
+
+*** Table IA.13 (column 2, rows 1-10)
+
+* Industry definitions
+destring tc, replace
+g Industry_Group=1 if (tc==21 | tc==24 | tc==26 | tc==28) // IT
+replace Industry_Group=2 if (tc==16 | tc==17) // Biochem
+replace Industry_Group=3 if (tc==36 | tc==37) // Other
+
+capture log close
+log using "Table IA.13.smcl", replace
+
+forvalues j=1(1)1 {
+	forvalues i=1(1)5 {
+		xi: reghdfe GROWTH`i'_emp_w ln_INITIAL_emp (PATENT_APPROVED=INSTRUMENT) if Industry_Group==`j', absorb(ind_year_fe state_fe) vce(cluster gau)
+			if `i'==1 & `j'==1 outreg2 using "Table IA.13.xls", dec(3) replace keep(PATENT_APPROVED) noparen
+			else outreg2 using "Table IA.13.xls", dec(3) append keep(PATENT_APPROVED) noparen
+		xi: reghdfe GROWTH`i'_sales_w ln_INITIAL_sales (PATENT_APPROVED=INSTRUMENT) if Industry_Group==`j', absorb(ind_year_fe state_fe) vce(cluster gau)
+			outreg2 using "Table IA.13.xls", dec(3) append keep(PATENT_APPROVED) noparen
+			
+	}
+}
+
+log close
+
+
+*************************************************************************************************
+*************************************************************************************************
+*** TABLE 4, PANEL C. How Does a Startup's First Patent Application Affect Survival? 		  ***
+*** TABLE IA.5, PANEL C. How Does a Startup's First Patent Application Affect Survival? - OLS ***
+*************************************************************************************************
+*************************************************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+
+foreach x in emp sales {
+	g INITIAL_`x'=.
+	g YEAR1_`x'=.
+	g YEAR2_`x'=.
+	g YEAR3_`x'=.
+	g YEAR4_`x'=.
+	g YEAR5_`x'=.
+
+	forvalues i=2001/2011 {
+		replace INITIAL_`x'=total_`x'`i' if year_action==`i'
+		replace YEAR1_`x'=total_`x'`i' if year_action==`i'-1
+		replace YEAR2_`x'=total_`x'`i' if year_action==`i'-2
+		replace YEAR3_`x'=total_`x'`i' if year_action==`i'-3
+		replace YEAR4_`x'=total_`x'`i' if year_action==`i'-4
+		replace YEAR5_`x'=total_`x'`i' if year_action==`i'-5
+	}
+}
+
+foreach x in emp {
+	forvalues i=1/5 {
+		g NSURVIVE`i'=1 if !missing(YEAR`i'_`x') & (year_action+`i') <= 2011
+		replace  NSURVIVE`i'=0 if missing(YEAR`i'_`x') & (year_action+`i') <= 2011
+		replace  NSURVIVE`i'=. if NETS_data==0
+	}
+	replace NSURVIVE1=1 if NSURVIVE2==1 | NSURVIVE3==1 | NSURVIVE4==1 | NSURVIVE5==1
+	replace NSURVIVE2=1 if NSURVIVE3==1 | NSURVIVE4==1 | NSURVIVE5==1
+	replace NSURVIVE3=1 if NSURVIVE4==1 | NSURVIVE5==1
+	replace NSURVIVE4=1 if NSURVIVE5==1
+}
+
+g ln_INITIAL_emp=ln(INITIAL_emp)
+
+}
+
+*** Table 4 (Panel C) and Table IA.5 (Panel C)
+
+capture log close
+log using "Table 4_C & Table IA.5_C.smcl", replace
+
+** Panel 4C: Matches with NETS data in first-action year
+forvalues i=1(1)5 {
+	di "*****************"
+	di "**** `i' years ****"
+	di "*****************"
+
+	* 2SLS
+	xi: reghdfe NSURVIVE`i' ln_INITIAL_emp (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table 4C.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		else outreg2 using "Table 4C.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		g SAMPLE=e(sample)
+		
+	tab NSURVIVE`i' if SAMPLE==1
+	
+	* OLS
+	xi: reghdfe NSURVIVE`i' PATENT_APPROVED ln_INITIAL_emp if SAMPLE==1, absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.5C.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		else outreg2 using "Table IA.5C.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+	
+	drop SAMPLE
+}
+
+log close
+
+
+**********************************************************************************************************
+**********************************************************************************************************
+*** TABLE 5. How Does a Startup's First Patent Application Affect Subsequent Innovation?               ***
+*** TABLE IA.7. How Does a Startup's First Patent Application Affect Subsequent Innovation? - OLS      ***
+*** TABLE IA.13. Cross-Industry Differences in the Effects of a First Patent Application. (Rows 11-15) ***
+**********************************************************************************************************
+**********************************************************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+
+} 
+
+*** Table 5 and Table IA.2
+
+capture log close
+log using "Table 5 & Table IA.7.smcl", replace
+
+foreach var of varlist ln_total_patents_appl ln_total_patents_approved approval_rate ln_all_cites5 ln_app_mean_cites5 { 
+
+	di ("****************************")
+	di ("***     `var'")
+	di ("****************************")
+
+	xi: reghdfe `var' (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe state_fe) vce(cluster gau)
+		if "`var'"=="ln_total_patents_appl" outreg2 using "Table 5.xls", dec(3) replace keep(PATENT_APPROVED) noparen
+		else outreg2 using "Table 5.xls", dec(3) append keep(PATENT_APPROVED) noparen
+		g SAMPLE=e(sample)
+
+	if "`var'"=="approval_rate" su `var' if SAMPLE==1, de
+	else {
+	g unlogged=exp(`var')-1
+	su unlogged if SAMPLE==1, de
+	drop unlogged 
+	}
+	
+	xi: reghdfe `var' PATENT_APPROVED, absorb(ind_year_fe state_fe) vce(cluster gau)
+		if "`var'"=="ln_total_patents_appl" outreg2 using "Table IA.7.xls", dec(3) replace keep(PATENT_APPROVED) noparen
+		else outreg2 using "Table IA.7.xls", dec(3) append keep(PATENT_APPROVED) noparen
+	drop SAMPLE
+}
+
+log close
+
+*** Table IA.13 (column 2, rows 11-15)
+
+* Industry definitions
+destring tc, replace
+g Industry_Group=1 if (tc==21 | tc==24 | tc==26 | tc==28) // IT
+replace Industry_Group=2 if (tc==16 | tc==17) // Biochem
+replace Industry_Group=3 if (tc==36 | tc==37) // Other
+
+capture log close
+log using "Table IA.13.smcl", append
+
+forvalues j=1(1)1 {
+	foreach var of varlist ln_total_patents_appl ln_total_patents_approved approval_rate ln_all_cites5 ln_app_mean_cites5 { 
+		xi: reghdfe `var' (PATENT_APPROVED=INSTRUMENT) if Industry_Group==`j', absorb(ind_year_fe state_fe) vce(cluster gau)
+			outreg2 using "Table IA.13.xls", dec(3) append keep(PATENT_APPROVED) noparen
+	}
+}
+
+log close
+
+
+
+****************************************************************************************************************
+****************************************************************************************************************
+*** TABLE 6. The Effect of a Startup's Second Patent Application. 											 ***
+*** TABLE IA.8. The Effect of a Startup's Second Patent Application. - OLS  								 ***
+*** TABLE IA.9. The Effect of a Startup's Second Patent Application Split By the First Application's Outcome ***
+****************************************************************************************************************
+****************************************************************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Here we focus on the second patent application. Therefore, all the patent application variables are re-defined accordingly.
+foreach x in appl_dt fa_faom_dt gau tc dallowed nexamined lenience year_action first_pat_act_date pat_appl_year {
+rename `x' `x'_1
+g `x'=`x'_2
+}
+* Note that appl_dt fa_faom_dt gau tc dallowed nexamined lenience year_action first_pat_act_date pat_appl_year now all refer to the second patent application.
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+
+* Employment and sales growth after first-action  
+foreach x in emp sales {
+	g INITIAL_`x'=.
+	g YEAR1_`x'=.
+	g YEAR2_`x'=.
+	g YEAR3_`x'=.
+	g YEAR4_`x'=.
+	g YEAR5_`x'=.
+	forvalues i=2001/2011 {
+		replace INITIAL_`x'=total_`x'`i' if year_action==`i'
+		replace YEAR1_`x'=total_`x'`i' if year_action==`i'-1
+		replace YEAR2_`x'=total_`x'`i' if year_action==`i'-2
+		replace YEAR3_`x'=total_`x'`i' if year_action==`i'-3
+		replace YEAR4_`x'=total_`x'`i' if year_action==`i'-4
+		replace YEAR5_`x'=total_`x'`i' if year_action==`i'-5
+	}
+}
+foreach x in emp sales {
+	forvalues i=1/5 {
+		g GROWTH`i'_`x'=YEAR`i'_`x'/INITIAL_`x'-1
+		* Set growth=-1 if the firm dies
+		replace GROWTH`i'_`x'=- 1 if missing(YEAR`i'_`x') & !missing(INITIAL_`x') & (year_action+`i') <= 2011
+		winsor GROWTH`i'_`x', gen(GROWTH`i'_`x'_w) p(0.01)
+	}
+}
+
+* Deflate the level of sales at first-action to 2001 USD
+g INITIAL_sales_def=INITIAL_sales if year_action==2001
+replace INITIAL_sales_def=INITIAL_sales/1.015345975 if year_action==2002
+replace INITIAL_sales_def=INITIAL_sales/1.035598211 if year_action==2003
+replace INITIAL_sales_def=INITIAL_sales/1.064069825 if year_action==2004
+replace INITIAL_sales_def=INITIAL_sales/1.098312182 if year_action==2005
+replace INITIAL_sales_def=INITIAL_sales/1.132056386 if year_action==2006
+replace INITIAL_sales_def=INITIAL_sales/1.162181703 if year_action==2007
+replace INITIAL_sales_def=INITIAL_sales/1.184977533 if year_action==2008
+replace INITIAL_sales_def=INITIAL_sales/1.193978422 if year_action==2009
+* Employment is always > 0, but sales can be=0
+g ln_INITIAL_emp=ln(INITIAL_emp)
+g ln_INITIAL_sales=ln(1+INITIAL_sales_def)
+
+}
+
+capture log close
+log using "Table 6 & Table IA.8 & Table IA.9.smcl", replace
+
+*** Table 6 (Panels A & B) and Table IA.8 (Panels A & B)
+
+** Panel A: Employment growth
+forvalues i=1(1)5 {
+	di "*****************"
+	di "**** `i' years ****"
+	di "*****************"
+
+	* 2SLS
+	xi: reghdfe GROWTH`i'_emp_w ln_INITIAL_emp (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table 6A.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		else outreg2 using "Table 6A.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		g SAMPLE=e(sample)
+
+	su GROWTH`i'_emp_w if SAMPLE==1, de
+	
+	* OLS
+	xi: reghdfe GROWTH`i'_emp_w PATENT_APPROVED ln_INITIAL_emp if SAMPLE==1, absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.8A.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		else outreg2 using "Table IA.8A.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+	drop SAMPLE
+}
+** Panel B: Sales growth
+forvalues i=1(1)5 {
+	di "*****************"
+	di "**** `i' years ****"
+	di "*****************"
+
+	* 2SLS
+	xi: reghdfe GROWTH`i'_sales_w ln_INITIAL_sales (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table 6B.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+		else outreg2 using "Table 6B.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+		g SAMPLE=e(sample)
+
+	su GROWTH`i'_sales_w if SAMPLE==1, de
+	
+	* OLS
+	xi: reghdfe GROWTH`i'_sales_w PATENT_APPROVED ln_INITIAL_sales if SAMPLE==1, absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.8B.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+		else outreg2 using "Table IA.8B.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+	drop SAMPLE
+}
+
+*** Table IA.9 (Panels A & B)
+
+** First patent application approved (columns 1-3)
+
+global FILTER="dallowed_1==1"
+
+** Panel A: Employment
+forvalues i=1(2)5 {
+	di "*****************"
+	di "**** `i' years ****"
+	di "*****************"
+
+	* 2SLS
+	xi: reghdfe GROWTH`i'_emp_w ln_INITIAL_emp (PATENT_APPROVED=INSTRUMENT) if $FILTER, absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.9A.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		else outreg2 using "Table IA.9A.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		g SAMPLE=e(sample)
+
+	su GROWTH`i'_emp_w if SAMPLE==1, de
+
+	drop SAMPLE
+}
+** Panel B: Sales
+forvalues i=1(2)5 {
+	di "*****************"
+	di "**** `i' years ****"
+	di "*****************"
+
+	* 2SLS
+	xi: reghdfe GROWTH`i'_sales_w ln_INITIAL_sales (PATENT_APPROVED=INSTRUMENT) if $FILTER, absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.9B.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+		else outreg2 using "Table IA.9B.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+		g SAMPLE=e(sample)
+
+	su GROWTH`i'_sales_w if SAMPLE==1, de
+	
+	drop SAMPLE
+}
+
+
+** First patent application rejected (columns 4-6)
+
+global FILTER="dallowed_1==0"
+
+** Panel A: Employment
+forvalues i=1(2)5 {
+	di "*****************"
+	di "**** `i' years ****"
+	di "*****************"
+
+	* 2SLS
+	xi: reghdfe GROWTH`i'_emp_w ln_INITIAL_emp (PATENT_APPROVED=INSTRUMENT) if $FILTER, absorb(ind_year_fe state_fe) vce(cluster gau)
+		outreg2 using "Table IA.9A.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		g SAMPLE=e(sample)
+
+	su GROWTH`i'_emp_w if SAMPLE==1, de
+	
+	drop SAMPLE
+}
+** Panel B: Sales
+forvalues i=1(2)5 {
+	di "*****************"
+	di "**** `i' years ****"
+	di "*****************"
+
+	* 2SLS
+	xi: reghdfe GROWTH`i'_sales_w ln_INITIAL_sales (PATENT_APPROVED=INSTRUMENT) if $FILTER, absorb(ind_year_fe state_fe) vce(cluster gau)
+		outreg2 using "Table IA.9B.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+		g SAMPLE=e(sample)
+
+	su GROWTH`i'_sales_w if SAMPLE==1, de
+	
+	drop SAMPLE
+}
+
+*** Table 6 (Panel C) and Table IA.8 (Panel C)
+
+foreach var of varlist ln_total_patents_appl_2nd ln_total_patents_approved_2nd approval_rate_2nd ln_all_cites5_2nd ln_app_mean_cites5_2nd { 
+
+	di ("****************************")
+	di ("***     `var'")
+	di ("****************************")
+
+	xi: reghdfe `var' (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe state_fe) vce(cluster gau)
+		if "`var'"=="ln_total_patents_appl_2nd" outreg2 using "Table 6C.xls", dec(3) replace keep(PATENT_APPROVED) noparen
+		else outreg2 using "Table 6C.xls", dec(3) append keep(PATENT_APPROVED) noparen
+		g SAMPLE=e(sample)
+
+	if "`var'"=="approval_rate_2nd" su `var' if SAMPLE==1, de
+	else {
+	g unlogged=exp(`var')-1
+	su unlogged if SAMPLE==1, de
+	drop unlogged 
+	}
+	
+	xi: reghdfe `var' PATENT_APPROVED if SAMPLE==1, absorb(ind_year_fe state_fe) vce(cluster gau)
+		if "`var'"=="ln_total_patents_appl_2nd" outreg2 using "Table IA.8C.xls", dec(3) replace keep(PATENT_APPROVED) noparen
+		else outreg2 using "Table IA.8C.xls", dec(3) append keep(PATENT_APPROVED) noparen
+	drop SAMPLE
+}
+
+log close
+
+
+********************************************************************************************************************
+********************************************************************************************************************
+*** TABLE 7. Does a Startup's First Patent Application Affect Access to VC Funding and the IPO Market? 			 ***
+*** TABLE IA.14. Does a Startup's First Patent Application Affect Access to VC Funding and the IPO Market? - OLS ***
+*** FIGURE 3. Time Lag between Patent Decision and VC Funding Round.											 ***
+********************************************************************************************************************
+********************************************************************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+
+}
+
+*** Table 7 and Table IA.14
+
+capture log close
+log using "Table 7 & Table IA.14.smcl", replace
+
+global CONTROLS="ln_rounds_before_patent_FA"
+
+** Raise VC (columns 1-5)
+
+forvalues i=1/5 {
+
+di ("****************************")
+di (" `i' year after first-action")
+di ("****************************")
+
+* Exclude firms that exited within the relevant time frame without raising VC
+global FILTERS="!(made_it_to_next_round_`i'y==0 & first_pat_act_date+365.25*`i'>= Exit_Date)"
+
+* 2SLS
+xi: reghdfe made_it_to_next_round_`i'y $CONTROLS (PATENT_APPROVED=INSTRUMENT) if $FILTERS, absorb(ind_year_fe state_fe) vce(cluster gau)
+	if `i'==1 outreg2 using "Table 7.xls", dec(3) replace keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+	else outreg2 using "Table 7.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+	g SAMPLE=e(sample)
+
+tab made_it_to_next_round_`i'y if SAMPLE==1
+su months_FA_to_next_round if SAMPLE==1 & made_it_to_next_round_`i'y==1 & PATENT_APPROVED==1, de
+
+* OLS
+xi: reghdfe made_it_to_next_round_`i'y PATENT_APPROVED $CONTROLS if SAMPLE==1 & $FILTERS, absorb(ind_year_fe state_fe) vce(cluster gau)
+	if `i'==1 outreg2 using "Table IA.14.xls", dec(3) replace keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+	else outreg2 using "Table IA.14.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+
+drop SAMPLE
+}
+
+** IPO (column 6)
+
+* 2SLS
+xi: reghdfe IPO $CONTROLS (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 7.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+	g SAMPLE=e(sample)
+
+tab IPO if SAMPLE==1
+g months_to_IPO=years_to_IPO*12 
+su months_to_IPO if SAMPLE==1 & PATENT_APPROVED==1, de
+
+* OLS
+xi: reghdfe IPO PATENT_APPROVED $CONTROLS if SAMPLE==1, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table IA.14.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+
+log close
+
+
+*** Figure 3
+
+histogram months_FA_to_next_round if SAMPLE==1 & made_it_to_next_round_5y==1 & PATENT_APPROVED==1, frac start(0) width(2) xtitle("Months from first-action decision to VC investment")
+graph export "Figure3.png", replace
+graph close
+
+*******************************************************************************************
+*******************************************************************************************
+*** TABLE 8. Does a Startup's First Patent Application Affect Access to Debt? 	  		***
+*** TABLE IA.15. Does a Startup's First Patent Application Affect Access to Debt? - OLS ***
+*******************************************************************************************
+*******************************************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+
+* Codepatent security agreements (patent appl. pledged as collateral)
+g security_agreement_1=security_agreement
+	replace security_agreement_1=0 if lag_from_fa_dt>12 & lag_from_fa_dt~=. 
+g security_agreement_2=security_agreement
+	replace security_agreement_2=0 if lag_from_fa_dt>24 & lag_from_fa_dt~=. 
+g security_agreement_3=security_agreement
+	replace security_agreement_3=0 if lag_from_fa_dt>36 & lag_from_fa_dt~=. 
+g security_agreement_4=security_agreement
+	replace security_agreement_4=0 if lag_from_fa_dt>48 & lag_from_fa_dt~=. 
+g security_agreement_5=security_agreement
+	replace security_agreement_5=0 if lag_from_fa_dt>60 & lag_from_fa_dt~=. 
+}
+
+
+*** Table 8 and Table IA.15
+
+capture log close
+log using "Table 8 & Table IA.15.smcl", replace
+
+* Exclude patent applications whose earliest security agreement was prior to the first-action date.
+global FILTERS="lag_from_fa_dt>=0"
+
+** Panel A: All firms 
+* Security agreement within i years of first action 
+forvalues i=1/5 {
+	di ("*** Year `i'")
+	xi: reghdfe security_agreement_`i' (PATENT_APPROVED=INSTRUMENT) if $FILTERS, absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table 8.xls", dec(3) replace keep(PATENT_APPROVED) noparen
+		else outreg2 using "Table 8.xls", dec(3) append keep(PATENT_APPROVED) noparen
+		tab security_agreement_`i' if e(sample)
+		su lag_from_fa_dt if e(sample) & security_agreement_`i'==1, de
+	
+	xi: reghdfe security_agreement_`i' PATENT_APPROVED if $FILTERS, absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.15.xls", dec(3) replace keep(PATENT_APPROVED) noparen
+		else outreg2 using "Table IA.15.xls", dec(3) append keep(PATENT_APPROVED) noparen
+}
+* Security agreement within any time from first action 
+xi: reghdfe security_agreement (PATENT_APPROVED=INSTRUMENT) if $FILTERS, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 8.xls", dec(3) append keep(PATENT_APPROVED) noparen
+	tab security_agreement if e(sample)
+	su lag_from_fa_dt if e(sample) & security_agreement==1, de
+
+xi: reghdfe security_agreement PATENT_APPROVED if $FILTERS, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table IA.15.xls", dec(3) append keep(PATENT_APPROVED) noparen
+
+** Firms without VC funding post-first-action
+* Security agreement within i years of first action 
+forvalues i=1/5 {
+	di ("*** Year `i'")
+	xi: reghdfe security_agreement_`i' (PATENT_APPROVED=INSTRUMENT) if $FILTERS & made_it_to_next_round==0, absorb(ind_year_fe state_fe) vce(cluster gau)
+		outreg2 using "Table 8.xls", dec(3) append keep(PATENT_APPROVED) noparen
+		tab security_agreement_`i' if e(sample)
+		su lag_from_fa_dt if e(sample) & security_agreement_`i'==1, de
+
+	xi: reghdfe security_agreement_`i' PATENT_APPROVED if $FILTERS & made_it_to_next_round==0, absorb(ind_year_fe state_fe) vce(cluster gau)
+		outreg2 using "Table IA.15.xls", dec(3) append keep(PATENT_APPROVED) noparen
+}
+* Security agreement within any time from first action 
+xi: reghdfe security_agreement (PATENT_APPROVED=INSTRUMENT) if $FILTERS & made_it_to_next_round==0, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 8.xls", dec(3) append keep(PATENT_APPROVED) noparen
+	tab security_agreement if e(sample)
+	su lag_from_fa_dt if e(sample) & security_agreement==1, de
+
+xi: reghdfe security_agreement PATENT_APPROVED if $FILTERS & made_it_to_next_round==0, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table IA.15.xls", dec(3) append keep(PATENT_APPROVED) noparen
+
+
+log close	
+		
+	
+
+********************************************************************************************************************
+********************************************************************************************************************
+*** TABLE 9. How Do Patents Affect a Startup's Access to VC Funding? Subsample Analyses. (Columns 1-6)		     ***
+*** TABLE IA.16. How Do Patents Affect a Startup's Access to VC Funding? Subsample Analyses. (Columns 1-6) - OLS ***
+********************************************************************************************************************
+********************************************************************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+
+* Entrepreneurial experience
+g EXPERIENCE=some_experience if not_all_executives_missing==1
+g INEXPERIENCE=!EXPERIENCE if !missing(EXPERIENCE)
+g PAT_APPROVEDxINEXP=PATENT_APPROVED*INEXPERIENCE
+g INSTRUMENTxINEXP=INSTRUMENT*INEXPERIENCE
+
+* States with high startup agglomeration
+bys pat_appl_year assignee_state (firm_id): egen firms_state_year=count(firm_id)
+bys pat_appl_year (firm_id): egen median_firms_state_year=median(firms_state_year)
+g high_startup_pop=(firms_state_year > median_firms_state_year)
+g HIGH_STARTUP_AGG=high_startup_pop
+g PAT_APPROVEDxHIGH_STARTUP_AGG=PATENT_APPROVED*HIGH_STARTUP_AGG
+g INSTRUMENTxHIGH_STARTUP_AGG=INSTRUMENT*HIGH_STARTUP_AGG
+
+* Industry definitions
+destring tc, replace
+g Industry_Group=1 if (tc==21 | tc==24 | tc==26 | tc==28) // IT
+replace Industry_Group=2 if (tc==16 | tc==17) // Biochem
+replace Industry_Group=3 if (tc==36 | tc==37) // Other
+
+g IT=(Industry_Group==1)
+g BIO=(Industry_Group==2)
+g OTHER=(Industry_Group==3)
+foreach x in PATENT_APPROVED INSTRUMENT {
+	g `x'xBIO=`x'*BIO
+	g `x'xIT=`x'*IT
+	g `x'xOTHER=`x'*OTHER
+}
+
+}
+
+
+*** Table 9 and Table IA.16 (columns 1-6)
+
+capture log close
+log using "Table 9 and Table IA.16 (cols 1-6).smcl", replace
+
+* Exclude firms that exited within the relevant time frame without raising VC (here we focus on raising VC within 3 years)
+global FILTERS="!(made_it_to_next_round_3y==0 & first_pat_act_date+365.25*3>= Exit_Date)"
+
+*** Raising first and second VC round (columns 1-2)
+forvalues i=0/1 {
+	di ("****************************")
+	di (" Round `i'  ")
+	di ("****************************")
+
+	global ROUND_FILTERS="rounds_before_patent_FA==`i'"
+
+	* 2SLS
+	xi: reghdfe made_it_to_next_round_3y (PATENT_APPROVED=INSTRUMENT) if $FILTERS & $ROUND_FILTERS, absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==0 outreg2 using "Table 9.xls", dec(3) replace keep(PATENT_APPROVED) noparen
+		else outreg2 using "Table 9.xls", dec(3) append keep(PATENT_APPROVED) noparen
+		g SAMPLE=e(sample)
+		tab made_it_to_next_round_3y if SAMPLE==1
+
+	* OLS
+	xi: reghdfe made_it_to_next_round_3y PATENT_APPROVED if SAMPLE==1, absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==0 outreg2 using "Table IA.16.xls", dec(3) replace keep(PATENT_APPROVED) noparen
+		else outreg2 using "Table IA.16.xls", dec(3) append keep(PATENT_APPROVED) noparen
+	drop SAMPLE
+}
+
+*** Raising third or higher VC round (column 3)
+global CONTROLS="ln_rounds_before_patent_FA"
+global ROUND_FILTERS="rounds_before_patent_FA>=2"
+
+* 2SLS
+xi: reghdfe made_it_to_next_round_3y $CONTROLS (PATENT_APPROVED=INSTRUMENT) if $FILTERS & $ROUND_FILTERS, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 9.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+	g SAMPLE=e(sample)
+	tab made_it_to_next_round_3y if SAMPLE==1
+
+* OLS
+xi: reghdfe made_it_to_next_round_3y PATENT_APPROVED $CONTROLS if SAMPLE==1, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table IA.16.xls", dec(3) append keep(PATENT_APPROVED) noparen
+drop SAMPLE
+
+
+*** Entrepreneurial experience (column 4) 
+global FILTERS="!(made_it_to_next_round_3y==0 & first_pat_act_date+365.25*3>= Exit_Date) & rounds_before_patent_FA>0"
+* Sample restricted to firms with at least one prior VC round before first-action
+global CONTROLS="INEXPERIENCE ln_rounds_before_patent_FA"
+
+* 2SLS
+xi: reghdfe made_it_to_next_round_3y $CONTROLS (PATENT_APPROVED PAT_APPROVEDxINEXP=INSTRUMENT INSTRUMENTxINEXP) if $FILTERS, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 9.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA PAT_APPROVEDxINEXP INEXPERIENCE) noparen
+	g SAMPLE=e(sample)
+	tab made_it_to_next_round_3y if SAMPLE==1
+	
+* OLS
+xi: reghdfe made_it_to_next_round_3y PATENT_APPROVED PAT_APPROVEDxINEXP $CONTROLS if SAMPLE==1, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table IA.16.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA PAT_APPROVEDxINEXP INEXPERIENCE) noparen
+drop SAMPLE
+
+
+*** Startup agglomeration (column 5)
+global FILTERS="!(made_it_to_next_round_3y==0 & first_pat_act_date+365.25*3 >= Exit_Date)"
+global CONTROLS="HIGH_STARTUP_AGG ln_rounds_before_patent_FA"
+
+* 2SLS
+xi: reghdfe made_it_to_next_round_3y $CONTROLS (PATENT_APPROVED PAT_APPROVEDxHIGH_STARTUP_AGG=INSTRUMENT INSTRUMENTxHIGH_STARTUP_AGG) if $FILTERS, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 9.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA PAT_APPROVEDxHIGH_STARTUP_AGG HIGH_STARTUP_AGG) noparen
+	g SAMPLE=e(sample)
+	tab made_it_to_next_round_3y if SAMPLE==1
+	
+* OLS
+xi: reghdfe made_it_to_next_round_3y PATENT_APPROVED PAT_APPROVEDxHIGH_STARTUP_AGG $CONTROLS if SAMPLE==1, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table IA.16.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA PAT_APPROVEDxHIGH_STARTUP_AGG HIGH_STARTUP_AGG) noparen
+drop SAMPLE
+
+
+*** By industry (column 6)
+global FILTERS="!(made_it_to_next_round_3y==0 & first_pat_act_date+365.25*3 >= Exit_Date)"
+global CONTROLS="ln_rounds_before_patent_FA"
+
+* 2SLS
+xi: reghdfe made_it_to_next_round_3y $CONTROLS (PATENT_APPROVED PATENT_APPROVEDxBIO PATENT_APPROVEDxOTHER=INSTRUMENT INSTRUMENTxBIO INSTRUMENTxOTHER) if $FILTERS, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 9.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA PATENT_APPROVEDxBIO PATENT_APPROVEDxBIO PATENT_APPROVEDxOTHER) noparen
+	g SAMPLE=e(sample)
+	tab made_it_to_next_round_3y if SAMPLE==1
+
+* OLS
+xi: reghdfe made_it_to_next_round_3y PATENT_APPROVED PATENT_APPROVEDxBIO PATENT_APPROVEDxOTHER $CONTROLS if SAMPLE==1, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table IA.16.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA PATENT_APPROVEDxBIO PATENT_APPROVEDxBIO PATENT_APPROVEDxOTHER) noparen
+drop SAMPLE	
+
+log close
+
+
+********************************************************************************************************************
+********************************************************************************************************************
+*** TABLE 9. How Do Patents Affect a Startup's Access to VC Funding? Subsample Analyses. (Columns 7-8)		     ***
+*** TABLE IA.16. How Do Patents Affect a Startup's Access to VC Funding? Subsample Analyses. (Columns 7-8) - OLS ***
+********************************************************************************************************************
+********************************************************************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Here we focus on the second patent application. Therefore, all the patent application variables are re-defined accordingly.
+foreach x in appl_dt fa_faom_dt gau tc dallowed nexamined lenience year_action first_pat_act_date pat_appl_year {
+rename `x' `x'_1
+g `x'=`x'_2
+}
+* Note that appl_dt fa_faom_dt gau tc dallowed nexamined lenience year_action first_pat_act_date pat_appl_year now all refer to the second patent application.
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+
+
+** Define the following VC financing variables, which are now measured relative to the second patent application
+
+* Variable capturing the number of funding rounds a firm has raised prior to first-action
+drop rounds_before_patent_FA 
+g rounds_before_patent_FA=0
+forvalues i=1/17 {
+replace rounds_before_patent_FA =rounds_before_patent_FA  + 1 if (first_pat_act_date >= rounddate`i' & !missing(first_pat_act_date))
+}
+
+drop ln_rounds_before_patent_FA 
+g ln_rounds_before_patent_FA=ln(1+rounds_before_patent_FA)
+
+* Variable capturing whether a firm made it to the next round
+drop made_it_to_next_round
+g made_it_to_next_round=0
+forvalues i=0/16 {
+local j=`i' + 1
+replace made_it_to_next_round=1 if (rounds_before_patent_FA==`i' & !missing(rounddate`j'))
+}
+
+* For firms that "made it to the next round", variables that capture the time that passed between the USPTO first action date and that next funding round
+drop days_FA_to_next_round
+g days_FA_to_next_round=.
+forvalues i=0/16 {
+local j=`i' + 1
+replace days_FA_to_next_round=(rounddate`j' - first_pat_act_date) if (rounds_before_patent_FA==`i' & !missing(rounddate`j'))
+}
+
+* Capturewhether the firm makes it to the next round in the following 1-5 years
+forvalues i=1/5 {
+drop made_it_to_next_round_`i'y
+g made_it_to_next_round_`i'y=(made_it_to_next_round==1 & days_FA_to_next_round <= 365.25*`i')
+}
+
+}
+
+*** Table 9 and Table IA.16 (columns 7-8)
+
+capture log close
+log using "Table 9 and Table IA.16 (cols 7-8).smcl", replace
+
+global CONTROLS="ln_rounds_before_patent_FA"
+
+* Exclude firms that exited within the relevant time frame without raising VC (here we focus on raising VC within 3 years)
+global FILTERS="!(made_it_to_next_round_3y==0 & first_pat_act_date+365.25*3>= Exit_Date)"
+
+
+*** All patent applications (column 7)
+
+* 2SLS
+xi: reghdfe made_it_to_next_round_3y $CONTROLS (PATENT_APPROVED=INSTRUMENT) if $FILTERS, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 9.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+	g SAMPLE=e(sample)
+
+	tab made_it_to_next_round_3y if SAMPLE==1
+
+* OLS
+xi: reghdfe made_it_to_next_round_3y PATENT_APPROVED $CONTROLS if SAMPLE==1, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table IA.16.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+
+drop SAMPLE
+
+
+*** First patent application rejected (column 8)
+
+global FILTER="dallowed_1==0"
+
+* 2SLS
+xi: reghdfe made_it_to_next_round_3y $CONTROLS (PATENT_APPROVED=INSTRUMENT) if ($FILTERS & $FILTER), absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table 9.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+	g SAMPLE=e(sample)
+
+	tab made_it_to_next_round_3y if SAMPLE==1
+
+* OLS
+xi: reghdfe made_it_to_next_round_3y PATENT_APPROVED $CONTROLS if SAMPLE==1, absorb(ind_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table IA.16.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+
+drop SAMPLE
+
+log close
+
+
+**************************************************************************************************************************************************************
+**************************************************************************************************************************************************************
+*** TABLE IA.1, PANELS A & B. How Does a Startup's First Patent Application Affect Employment Growth & Sales Growth? - First stage as in col. 6 of Table 2 ***
+**************************************************************************************************************************************************************
+**************************************************************************************************************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+* Tech sub-class x year FE
+egen techsc_year_fe=group(pat_appl_year artsubcls)
+* Examiner grades
+egen exgrade_fe=group(grade_at_docketing)
+* Examiner tenure at docketing logged in months
+g ln_extenure=ln(1+tenure_at_docketingmonths_c)
+
+* Employment and sales growth after first-action  
+foreach x in emp sales {
+	g INITIAL_`x'=.
+	g YEAR1_`x'=.
+	g YEAR2_`x'=.
+	g YEAR3_`x'=.
+	g YEAR4_`x'=.
+	g YEAR5_`x'=.
+	forvalues i=2001/2011 {
+		replace INITIAL_`x'=total_`x'`i' if year_action==`i'
+		replace YEAR1_`x'=total_`x'`i' if year_action==`i'-1
+		replace YEAR2_`x'=total_`x'`i' if year_action==`i'-2
+		replace YEAR3_`x'=total_`x'`i' if year_action==`i'-3
+		replace YEAR4_`x'=total_`x'`i' if year_action==`i'-4
+		replace YEAR5_`x'=total_`x'`i' if year_action==`i'-5
+	}
+}
+foreach x in emp sales {
+	forvalues i=1/5 {
+		g GROWTH`i'_`x'=YEAR`i'_`x'/INITIAL_`x'-1
+		* Set growth=-1 if the firm dies
+		replace GROWTH`i'_`x'=- 1 if missing(YEAR`i'_`x') & !missing(INITIAL_`x') & (year_action+`i') <= 2011
+		winsor GROWTH`i'_`x', gen(GROWTH`i'_`x'_w) p(0.01)
+	}
+}
+
+* Deflate the level of sales at first-action to 2001 USD
+g INITIAL_sales_def=INITIAL_sales if year_action==2001
+replace INITIAL_sales_def=INITIAL_sales/1.015345975 if year_action==2002
+replace INITIAL_sales_def=INITIAL_sales/1.035598211 if year_action==2003
+replace INITIAL_sales_def=INITIAL_sales/1.064069825 if year_action==2004
+replace INITIAL_sales_def=INITIAL_sales/1.098312182 if year_action==2005
+replace INITIAL_sales_def=INITIAL_sales/1.132056386 if year_action==2006
+replace INITIAL_sales_def=INITIAL_sales/1.162181703 if year_action==2007
+replace INITIAL_sales_def=INITIAL_sales/1.184977533 if year_action==2008
+replace INITIAL_sales_def=INITIAL_sales/1.193978422 if year_action==2009
+* Employment is always > 0, but sales can be=0
+g ln_INITIAL_emp=ln(INITIAL_emp)
+g ln_INITIAL_sales=ln(1+INITIAL_sales_def)
+
+}
+
+capture log close
+log using "Table IA.1_A_B.smcl", replace
+
+*** Table IA.1 (Panels A & B)
+
+** Panel A: Employment growth
+forvalues i=1(1)5 {
+	di "*******************"
+	di "**** `i' years ****"
+	di "*******************"
+
+	* 2SLS
+	xi: reghdfe GROWTH`i'_emp_w ln_INITIAL_emp i.exgrade_fe ln_extenure (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe techsc_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.1A.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		else outreg2 using "Table IA.1A.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		g SAMPLE=e(sample)
+
+	su GROWTH`i'_emp_w if SAMPLE==1, de
+	
+	drop SAMPLE
+}
+** Panel B: Sales growth
+forvalues i=1(1)5 {
+	di "*******************"
+	di "**** `i' years ****"
+	di "*******************"
+
+	* 2SLS
+	xi: reghdfe GROWTH`i'_sales_w ln_INITIAL_sales i.exgrade_fe ln_extenure (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe techsc_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.1B.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+		else outreg2 using "Table IA.1B.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+		g SAMPLE=e(sample)
+
+	su GROWTH`i'_sales_w if SAMPLE==1, de
+
+	drop SAMPLE
+}
+
+log close
+
+
+*********************************************************************************************************************************
+*********************************************************************************************************************************
+*** TABLE IA.1, PANEL C. How Does a Startup's First Patent Application Affect Survival? - First stage as in col. 6 of Table 2 ***
+*********************************************************************************************************************************
+*********************************************************************************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+* Tech sub-class x year FE
+egen techsc_year_fe=group(pat_appl_year artsubcls)
+* Examiner grades
+egen exgrade_fe=group(grade_at_docketing)
+* Examiner tenure at docketing logged in months
+g ln_extenure=ln(1+tenure_at_docketingmonths_c)
+
+foreach x in emp sales {
+	g INITIAL_`x'=.
+	g YEAR1_`x'=.
+	g YEAR2_`x'=.
+	g YEAR3_`x'=.
+	g YEAR4_`x'=.
+	g YEAR5_`x'=.
+
+	forvalues i=2001/2011 {
+		replace INITIAL_`x'=total_`x'`i' if year_action==`i'
+		replace YEAR1_`x'=total_`x'`i' if year_action==`i'-1
+		replace YEAR2_`x'=total_`x'`i' if year_action==`i'-2
+		replace YEAR3_`x'=total_`x'`i' if year_action==`i'-3
+		replace YEAR4_`x'=total_`x'`i' if year_action==`i'-4
+		replace YEAR5_`x'=total_`x'`i' if year_action==`i'-5
+	}
+}
+
+foreach x in emp {
+	forvalues i=1/5 {
+		g NSURVIVE`i'=1 if !missing(YEAR`i'_`x') & (year_action+`i') <= 2011
+		replace  NSURVIVE`i'=0 if missing(YEAR`i'_`x') & (year_action+`i') <= 2011
+		replace  NSURVIVE`i'=. if NETS_data==0
+	}
+	replace NSURVIVE1=1 if NSURVIVE2==1 | NSURVIVE3==1 | NSURVIVE4==1 | NSURVIVE5==1
+	replace NSURVIVE2=1 if NSURVIVE3==1 | NSURVIVE4==1 | NSURVIVE5==1
+	replace NSURVIVE3=1 if NSURVIVE4==1 | NSURVIVE5==1
+	replace NSURVIVE4=1 if NSURVIVE5==1
+}
+
+g ln_INITIAL_emp=ln(INITIAL_emp)
+
+}
+
+*** Table IA.1 (Panel C)
+
+capture log close
+log using "Table IA.1_C.smcl", replace
+
+** Panel 4C: Matches with NETS data in first-action year
+forvalues i=1(1)5 {
+	di "*****************"
+	di "**** `i' years ****"
+	di "*****************"
+
+	* 2SLS
+	xi: reghdfe NSURVIVE`i' ln_INITIAL_emp i.exgrade_fe ln_extenure (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe techsc_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.1C.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		else outreg2 using "Table IA.1C.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		g SAMPLE=e(sample)
+		
+	tab NSURVIVE`i' if SAMPLE==1
+	
+	drop SAMPLE
+}
+
+log close
+
+
+*************************************************************************************************************************************
+*************************************************************************************************************************************
+*** TABLE IA.2. How Does a Startup's First Patent Application Affect Subsequent Innovation? - First stage as in col. 6 of Table 2 ***
+*************************************************************************************************************************************
+*************************************************************************************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+* Tech sub-class x year FE
+egen techsc_year_fe=group(pat_appl_year artsubcls)
+* Examiner grades
+egen exgrade_fe=group(grade_at_docketing)
+* Examiner tenure at docketing logged in months
+g ln_extenure=ln(1+tenure_at_docketingmonths_c)
+
+} 
+
+*** Table IA.2
+
+capture log close
+log using "Table IA.2.smcl", replace
+
+foreach var of varlist ln_total_patents_appl ln_total_patents_approved approval_rate ln_all_cites5 ln_app_mean_cites5 { 
+
+	di ("****************************")
+	di ("***     `var'")
+	di ("****************************")
+
+	xi: reghdfe `var' i.exgrade_fe ln_extenure (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe techsc_year_fe state_fe) vce(cluster gau)
+		if "`var'"=="ln_total_patents_appl" outreg2 using "Table IA.2.xls", dec(3) replace keep(PATENT_APPROVED) noparen
+		else outreg2 using "Table IA.2.xls", dec(3) append keep(PATENT_APPROVED) noparen
+		g SAMPLE=e(sample)
+
+	if "`var'"=="approval_rate" su `var' if SAMPLE==1, de
+	else {
+	g unlogged=exp(`var')-1
+	su unlogged if SAMPLE==1, de
+	drop unlogged 
+	}
+	drop SAMPLE
+}
+
+log close
+
+
+***************************************************************************************************************************************************
+***************************************************************************************************************************************************
+*** TABLE IA.3. Does a Startup's First Patent Application Affect Access to VC Funding and the IPO Market? - First stage as in col. 6 of Table 2 ***
+***************************************************************************************************************************************************
+***************************************************************************************************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+* Tech sub-class x year FE
+egen techsc_year_fe=group(pat_appl_year artsubcls)
+* Examiner grades
+egen exgrade_fe=group(grade_at_docketing)
+* Examiner tenure at docketing logged in months
+g ln_extenure=ln(1+tenure_at_docketingmonths_c)
+
+}
+
+*** Table IA.3
+
+capture log close
+log using "Table IA.3.smcl", replace
+
+global CONTROLS="ln_rounds_before_patent_FA i.exgrade_fe ln_extenure"
+
+** Raise VC (columns 1-5)
+
+forvalues i=1/5 {
+
+di ("****************************")
+di (" `i' year after first-action")
+di ("****************************")
+
+* Exclude firms that exited within the relevant time frame without raising VC
+global FILTERS="!(made_it_to_next_round_`i'y==0 & first_pat_act_date+365.25*`i'>= Exit_Date)"
+
+* 2SLS
+xi: reghdfe made_it_to_next_round_`i'y $CONTROLS (PATENT_APPROVED=INSTRUMENT) if $FILTERS, absorb(ind_year_fe techsc_year_fe state_fe) vce(cluster gau)
+	if `i'==1 outreg2 using "Table IA.3.xls", dec(3) replace keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+	else outreg2 using "Table IA.3.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+	g SAMPLE=e(sample)
+
+tab made_it_to_next_round_`i'y if SAMPLE==1
+su months_FA_to_next_round if SAMPLE==1 & made_it_to_next_round_`i'y==1 & PATENT_APPROVED==1, de
+
+drop SAMPLE
+}
+
+** IPO (column 6)
+
+* 2SLS
+xi: reghdfe IPO $CONTROLS (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe techsc_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table IA.3.xls", dec(3) append keep(PATENT_APPROVED ln_rounds_before_patent_FA) noparen
+	g SAMPLE=e(sample)
+
+tab IPO if SAMPLE==1
+g months_to_IPO=years_to_IPO*12 
+su months_to_IPO if SAMPLE==1 & PATENT_APPROVED==1, de
+
+log close
+
+
+**************************************************************************************************************************
+**************************************************************************************************************************
+*** TABLE IA.4. Does a Startup's First Patent Application Affect Access to Debt? - First stage as in col. 6 of Table 2 ***
+**************************************************************************************************************************
+**************************************************************************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+* Tech sub-class x year FE
+egen techsc_year_fe=group(pat_appl_year artsubcls)
+* Examiner grades
+egen exgrade_fe=group(grade_at_docketing)
+* Examiner tenure at docketing logged in months
+g ln_extenure=ln(1+tenure_at_docketingmonths_c)
+
+g security_agreement_1=security_agreement
+	replace security_agreement_1=0 if lag_from_fa_dt>12 & lag_from_fa_dt~=. 
+g security_agreement_2=security_agreement
+	replace security_agreement_2=0 if lag_from_fa_dt>24 & lag_from_fa_dt~=. 
+g security_agreement_3=security_agreement
+	replace security_agreement_3=0 if lag_from_fa_dt>36 & lag_from_fa_dt~=. 
+g security_agreement_4=security_agreement
+	replace security_agreement_4=0 if lag_from_fa_dt>48 & lag_from_fa_dt~=. 
+g security_agreement_5=security_agreement
+	replace security_agreement_5=0 if lag_from_fa_dt>60 & lag_from_fa_dt~=. 
+}
+
+
+*** Table IA.4
+
+capture log close
+log using "Table IA.4.smcl", replace
+
+* Exclude patent applications whose earliest security agreement was prior to the first-action date.
+global FILTERS="lag_from_fa_dt>=0"
+
+** Panel A: All firms 
+* Security agreement within i years of first action 
+forvalues i=1/5 {
+	di ("*** Year `i'")
+	xi: reghdfe security_agreement_`i' i.exgrade_fe ln_extenure (PATENT_APPROVED=INSTRUMENT) if $FILTERS, absorb(ind_year_fe techsc_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.4.xls", dec(3) replace keep(PATENT_APPROVED) noparen
+		else outreg2 using "Table IA.4.xls", dec(3) append keep(PATENT_APPROVED) noparen
+		tab security_agreement_`i' if e(sample)
+		su lag_from_fa_dt if e(sample) & security_agreement_`i'==1, de
+}
+* Security agreement within any time from first action 
+xi: reghdfe security_agreement i.exgrade_fe ln_extenure (PATENT_APPROVED=INSTRUMENT) if $FILTERS, absorb(ind_year_fe techsc_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table IA.4.xls", dec(3) append keep(PATENT_APPROVED) noparen
+	tab security_agreement if e(sample)
+	su lag_from_fa_dt if e(sample) & security_agreement==1, de
+
+** Firms without VC funding post-first-action
+* Security agreement within i years of first action 
+forvalues i=1/5 {
+	di ("*** Year `i'")
+	xi: reghdfe security_agreement_`i' i.exgrade_fe ln_extenure (PATENT_APPROVED=INSTRUMENT) if $FILTERS & made_it_to_next_round==0, absorb(ind_year_fe techsc_year_fe state_fe) vce(cluster gau)
+		outreg2 using "Table IA.4.xls", dec(3) append keep(PATENT_APPROVED) noparen
+		tab security_agreement_`i' if e(sample)
+		su lag_from_fa_dt if e(sample) & security_agreement_`i'==1, de
+}
+* Security agreement within any time from first action 
+xi: reghdfe security_agreement i.exgrade_fe ln_extenure (PATENT_APPROVED=INSTRUMENT) if $FILTERS & made_it_to_next_round==0, absorb(ind_year_fe techsc_year_fe state_fe) vce(cluster gau)
+	outreg2 using "Table IA.4.xls", dec(3) append keep(PATENT_APPROVED) noparen
+	tab security_agreement if e(sample)
+	su lag_from_fa_dt if e(sample) & security_agreement==1, de
+
+log close	
+
+
+***********************************************************************
+***********************************************************************
+*** TABLE IA.10. The Effect of a Startup's Third Patent Application ***
+***********************************************************************
+***********************************************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Here we focus on the third patent application. Therefore, all the patent application variables are re-defined accordingly.
+foreach x in appl_dt fa_faom_dt gau tc dallowed nexamined lenience year_action first_pat_act_date pat_appl_year {
+rename `x' `x'_1
+g `x'=`x'_3
+}
+* Note that appl_dt fa_faom_dt gau tc dallowed nexamined lenience year_action first_pat_act_date pat_appl_year now all refer to the third patent application.
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+
+* Employment and sales growth after first-action  
+foreach x in emp sales {
+	g INITIAL_`x'=.
+	g YEAR1_`x'=.
+	g YEAR2_`x'=.
+	g YEAR3_`x'=.
+	g YEAR4_`x'=.
+	g YEAR5_`x'=.
+	forvalues i=2001/2011 {
+		replace INITIAL_`x'=total_`x'`i' if year_action==`i'
+		replace YEAR1_`x'=total_`x'`i' if year_action==`i'-1
+		replace YEAR2_`x'=total_`x'`i' if year_action==`i'-2
+		replace YEAR3_`x'=total_`x'`i' if year_action==`i'-3
+		replace YEAR4_`x'=total_`x'`i' if year_action==`i'-4
+		replace YEAR5_`x'=total_`x'`i' if year_action==`i'-5
+	}
+}
+foreach x in emp sales {
+	forvalues i=1/5 {
+		g GROWTH`i'_`x'=YEAR`i'_`x'/INITIAL_`x'-1
+		* Set growth=-1 if the firm dies
+		replace GROWTH`i'_`x'=- 1 if missing(YEAR`i'_`x') & !missing(INITIAL_`x') & (year_action+`i') <= 2011
+		winsor GROWTH`i'_`x', gen(GROWTH`i'_`x'_w) p(0.01)
+	}
+}
+
+* Deflate the level of sales at first-action to 2001 USD
+g INITIAL_sales_def=INITIAL_sales if year_action==2001
+replace INITIAL_sales_def=INITIAL_sales/1.015345975 if year_action==2002
+replace INITIAL_sales_def=INITIAL_sales/1.035598211 if year_action==2003
+replace INITIAL_sales_def=INITIAL_sales/1.064069825 if year_action==2004
+replace INITIAL_sales_def=INITIAL_sales/1.098312182 if year_action==2005
+replace INITIAL_sales_def=INITIAL_sales/1.132056386 if year_action==2006
+replace INITIAL_sales_def=INITIAL_sales/1.162181703 if year_action==2007
+replace INITIAL_sales_def=INITIAL_sales/1.184977533 if year_action==2008
+replace INITIAL_sales_def=INITIAL_sales/1.193978422 if year_action==2009
+* Employment is always > 0, but sales can be=0
+g ln_INITIAL_emp=ln(INITIAL_emp)
+g ln_INITIAL_sales=ln(1+INITIAL_sales_def)
+
+}
+
+capture log close
+log using "Table IA.10.smcl", replace
+
+*** Table IA.10 (Panels A & B)
+
+** Panel A: Employment growth
+forvalues i=1(1)5 {
+	di "*****************"
+	di "**** `i' years ****"
+	di "*****************"
+
+	* 2SLS
+	xi: reghdfe GROWTH`i'_emp_w ln_INITIAL_emp (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.10A.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		else outreg2 using "Table IA.10A.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_emp) noparen
+		g SAMPLE=e(sample)
+
+	su GROWTH`i'_emp_w if SAMPLE==1, de
+	
+	drop SAMPLE
+}
+** Panel B: Sales growth
+forvalues i=1(1)5 {
+	di "*****************"
+	di "**** `i' years ****"
+	di "*****************"
+
+	* 2SLS
+	xi: reghdfe GROWTH`i'_sales_w ln_INITIAL_sales (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe state_fe) vce(cluster gau)
+		if `i'==1 outreg2 using "Table IA.10B.xls", dec(3) replace keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+		else outreg2 using "Table IA.10B.xls", dec(3) append keep(PATENT_APPROVED ln_INITIAL_sales) noparen
+		g SAMPLE=e(sample)
+
+	su GROWTH`i'_sales_w if SAMPLE==1, de
+	
+	drop SAMPLE
+}
+
+*** Table IA.10 (Panel C)
+
+foreach var of varlist ln_total_patents_appl_3rd ln_total_patents_approved_3rd approval_rate_3rd ln_all_cites5_3rd ln_app_mean_cites5_3rd { 
+
+	di ("****************************")
+	di ("***     `var'")
+	di ("****************************")
+
+	xi: reghdfe `var' (PATENT_APPROVED=INSTRUMENT), absorb(ind_year_fe state_fe) vce(cluster gau)
+		if "`var'"=="ln_total_patents_appl_3rd" outreg2 using "Table IA.10C.xls", dec(3) replace keep(PATENT_APPROVED) noparen
+		else outreg2 using "Table IA.10C.xls", dec(3) append keep(PATENT_APPROVED) noparen
+		g SAMPLE=e(sample)
+
+	if "`var'"=="approval_rate_3rd" su `var' if SAMPLE==1, de
+	else {
+	g unlogged=exp(`var')-1
+	su unlogged if SAMPLE==1, de
+	drop unlogged 
+	}
+	
+	drop SAMPLE
+}
+
+log close
+
+
+**************************************************************************************************************************************
+**************************************************************************************************************************************
+*** TABLE IA.11. Effect of Examiner Leniency on the Count of Rejection Criteria Cited in USPTO Applications Filed during 2008-2014 ***
+**************************************************************************************************************************************
+**************************************************************************************************************************************
+
+qui {
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_DataForTableIA11.dta", clear
+
+g ayear=year(appl_dt)
+egen ind_year_fe=group(ayear gau)
+
+* Drop exmainers that have reviewed less than 10 applications.
+keep if nexamined >= 10
+
+}
+
+
+*** Table IA.11
+capture log close
+log using "Table IA.11.smcl", replace
+
+** All applications (columns 1-3) 
+areg rejection_101_count lenience, absorb(ind_year_fe) robust cluster(gau)
+outreg2 using "Table IA.11.xls", dec(3) replace noparen
+
+areg rejection_102_count lenience, absorb(ind_year_fe) robust cluster(gau)
+outreg2 using "Table IA.11.xls", dec(3) append noparen
+
+areg rejection_103_count lenience, absorb(ind_year_fe) robust cluster(gau)
+outreg2 using "Table IA.11.xls", dec(3) append noparen
+
+** Unsuccessful applications (columns 4-6) 
+keep if dallowed==0
+
+areg rejection_101_count lenience, absorb(ind_year_fe) robust cluster(gau)
+outreg2 using "Table IA.11.xls", dec(3) append noparen
+
+areg rejection_102_count lenience, absorb(ind_year_fe) robust cluster(gau)
+outreg2 using "Table IA.11.xls", dec(3) append noparen
+
+areg rejection_103_count lenience, absorb(ind_year_fe) robust cluster(gau)
+outreg2 using "Table IA.11.xls", dec(3) append noparen
+
+log close
+
+
+*********************************************
+*********************************************
+*** TABLE IA.12. Characterizing compliers ***
+*********************************************
+*********************************************
+
+qui{
+
+set more off
+set type double
+use "Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta", clear
+
+*** Variable construction
+
+* Art unit x year FE
+egen ind_year_fe=group(pat_appl_year gau)
+* HQ state FE
+egen state_fe=group(state_num)
+* Patent approval
+g PATENT_APPROVED=dallowed
+* Instrument
+g INSTRUMENT=lenience
+
+* Growth in sales and employment at first-action
+foreach x in emp sales {
+	g INITIAL_`x'=.
+	g PREV1_`x'=.
+	forvalues i=2000/2011 {
+		replace INITIAL_`x'=total_`x'`i' if year_action==`i'
+		replace PREV1_`x'=total_`x'`i' if year_action==`i'+1
+	}
+	g GROWTH_FA_`x'=INITIAL_`x'/PREV1_`x'-1
+	winsor GROWTH_FA_`x', gen(GROWTH_FA_`x'_w) p(0.01)
+}
+* Deflate the level of sales at first-action to 2001 USD
+g INITIAL_sales_def=INITIAL_sales if year_action==2001
+replace INITIAL_sales_def=INITIAL_sales/1.015345975 if year_action==2002
+replace INITIAL_sales_def=INITIAL_sales/1.035598211 if year_action==2003
+replace INITIAL_sales_def=INITIAL_sales/1.064069825 if year_action==2004
+replace INITIAL_sales_def=INITIAL_sales/1.098312182 if year_action==2005
+replace INITIAL_sales_def=INITIAL_sales/1.132056386 if year_action==2006
+replace INITIAL_sales_def=INITIAL_sales/1.162181703 if year_action==2007
+replace INITIAL_sales_def=INITIAL_sales/1.184977533 if year_action==2008
+replace INITIAL_sales_def=INITIAL_sales/1.193978422 if year_action==2009
+
+* Regress our usual instrument on a set of industry-year FE
+xi: reghdfe INSTRUMENT, absorb(FE=ind_year_fe) vce(cluster gau)
+predict res, residuals
+g BINARY_IV=(res > 0)
+drop res
+
+}
+
+capture log close
+log using "Table IA.12.smcl", replace
+
+* Define the analysis sample
+xi: reghdfe PATENT_APPROVED INSTRUMENT, absorb(ind_year_fe state_num) vce(cluster gau)
+	g SAMPLE=e(sample)
+	
+
+*** Counting compliers (results reported in text)
+
+su PATENT_APPROVED if SAMPLE==1 & BINARY_IV==1
+scalar pos_inst=r(mean)
+su PATENT_APPROVED if SAMPLE==1 & BINARY_IV==0
+scalar neg_inst=r(mean)
+
+di pos_inst - neg_inst
+
+
+*** Table IA.12
+
+** Middle quintile of employment at first-action (row 1)
+
+su INITIAL_emp, d
+_pctile INITIAL_emp, p(40 60)
+return list
+scalar p40=r(r1)
+scalar p60=r(r2)
+
+capture drop medium
+g medium=(INITIAL_emp >= p40 & INITIAL_emp <= p60) if !missing(INITIAL_emp)
+tab medium
+
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & medium==1 & BINARY_IV==1
+scalar pos_inst_med=r(mean)
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & medium==1 & BINARY_IV==0
+scalar neg_inst_med=r(mean)
+
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & BINARY_IV==1
+scalar pos_inst=r(mean)
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & BINARY_IV==0
+scalar neg_inst=r(mean)
+
+di (pos_inst_med - neg_inst_med)/(pos_inst - neg_inst)
+
+** Middle quintile of sales at first-action (row 2)
+
+su INITIAL_sales_def, d
+_pctile INITIAL_sales_def, p(40 60)
+return list
+scalar p40=r(r1)
+scalar p60=r(r2)
+
+capture drop medium
+g medium=(INITIAL_sales_def >= p40 & INITIAL_sales_def <= p60) if !missing(INITIAL_sales_def)
+tab medium
+
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & medium==1 & BINARY_IV==1
+scalar pos_inst_med=r(mean)
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & medium==1 & BINARY_IV==0
+scalar neg_inst_med=r(mean)
+
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & BINARY_IV==1
+scalar pos_inst=r(mean)
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & BINARY_IV==0
+scalar neg_inst=r(mean)
+
+di (pos_inst_med - neg_inst_med)/(pos_inst - neg_inst)
+
+** Middle quintile of employment growth at first-action (row 3)
+
+su GROWTH_FA_emp, d
+_pctile GROWTH_FA_emp, p(40 60)
+return list
+scalar p40=r(r1)
+scalar p60=r(r2)
+
+capture drop medium
+g medium=(GROWTH_FA_emp >= p40 & GROWTH_FA_emp <= p60) if !missing(GROWTH_FA_emp)
+tab medium
+
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & medium==1 & BINARY_IV==1
+scalar pos_inst_med=r(mean)
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & medium==1 & BINARY_IV==0
+scalar neg_inst_med=r(mean)
+
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & BINARY_IV==1
+scalar pos_inst=r(mean)
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & BINARY_IV==0
+scalar neg_inst=r(mean)
+
+di (pos_inst_med - neg_inst_med)/(pos_inst - neg_inst)
+
+** Middle quintile of sales growth at first-action (row 4)
+
+su GROWTH_FA_sales, d
+_pctile GROWTH_FA_sales, p(40 60)
+return list
+scalar p40=r(r1)
+scalar p60=r(r2)
+
+capture drop medium
+g medium=(GROWTH_FA_sales >= p40 & GROWTH_FA_sales <= p60) if !missing(GROWTH_FA_sales)
+tab medium
+
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & medium==1 & BINARY_IV==1
+scalar pos_inst_med=r(mean)
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & medium==1 & BINARY_IV==0
+scalar neg_inst_med=r(mean)
+
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & BINARY_IV==1
+scalar pos_inst=r(mean)
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & BINARY_IV==0
+scalar neg_inst=r(mean)
+
+di (pos_inst_med - neg_inst_med)/(pos_inst - neg_inst)
+
+** Middle quintile of employment, sales, employment growth, and sales growth at first-action
+
+su INITIAL_emp, d
+_pctile INITIAL_emp, p(40 60)
+return list
+scalar p_emp_40=r(r1)
+scalar p_emp_60=r(r2)
+
+su INITIAL_sales_def, d
+_pctile INITIAL_sales_def, p(40 60)
+return list
+scalar p_sal_40=r(r1)
+scalar p_sal_60=r(r2)
+
+su GROWTH_FA_emp, d
+_pctile GROWTH_FA_emp, p(40 60)
+return list
+scalar p_eg_40=r(r1)
+scalar p_eg_60=r(r2)
+
+su GROWTH_FA_sales, d
+_pctile GROWTH_FA_sales, p(40 60)
+return list
+scalar p_sg_40=r(r1)
+scalar p_sg_60=r(r2)
+
+capture drop medium
+g medium=(INITIAL_emp >= p_emp_40 & INITIAL_emp <= p_emp_60 & INITIAL_sales_def >= p_sal_40 & INITIAL_sales_def <= p_sal_60 & GROWTH_FA_emp >= p_eg_40 & GROWTH_FA_emp <= p_eg_60 & GROWTH_FA_sales >= p_sg_40 & GROWTH_FA_sales <= p_sg_60) if !missing(INITIAL_emp) & !missing(INITIAL_sales_def) & !missing(GROWTH_FA_emp) & !missing(GROWTH_FA_sales)
+tab medium if SAMPLE==1
+
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & medium==1 & BINARY_IV==1
+scalar pos_inst_med=r(mean)
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & medium==1 & BINARY_IV==0
+scalar neg_inst_med=r(mean)
+
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & BINARY_IV==1
+scalar pos_inst=r(mean)
+su PATENT_APPROVED if SAMPLE==1 & !missing(medium) & BINARY_IV==0
+scalar neg_inst=r(mean)
+
+di (pos_inst_med - neg_inst_med)/(pos_inst - neg_inst)
+
+
+log close
+

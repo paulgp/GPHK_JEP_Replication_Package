@@ -1,0 +1,41 @@
+cff-version: 1.2.0
+message: "If you use this code or data, please cite it as below."
+type: dataset
+title: "Replication Package: Leniency Designs: An Operator's Manual"
+authors:
+  - family-names: "Goldsmith-Pinkham"
+    given-names: "Paul"
+    affiliation: "Yale University"
+    email: "paul.goldsmith-pinkham@yale.edu"
+  - family-names: "Hull"
+    given-names: "Peter"
+    affiliation: "Brown University"
+    email: "peter_hull@brown.edu"
+  - family-names: "Kolesár"
+    given-names: "Michal"
+    affiliation: "Princeton University"
+    email: "mkolesar@princeton.edu"
+version: 1.0.0
+date-released: 2025-11-05
+url: "[TO BE ADDED - URL to repository]"
+license: CC-BY-4.0
+keywords:
+  - econometrics
+  - replication
+  - [TO BE ADDED BY AUTHORS]
+references:
+  - type: article
+    authors:
+      - family-names: "Farre-Mensa"
+        given-names: "Joan"
+      - family-names: "Hegde"
+        given-names: "Deepak"
+      - family-names: "Ljungqvist"
+        given-names: "Alexander"
+    title: "What Is a Patent Worth? Evidence from the U.S. Patent 'Lottery'"
+    journal: "Journal of Finance"
+    volume: 75
+    issue: 2
+    year: 2020
+    pages: "639-682"
+    doi: "10.1111/jofi.12867"
