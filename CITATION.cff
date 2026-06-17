@@ -17,12 +17,16 @@ authors:
     email: "mkolesar@princeton.edu"
 version: 1.0.0
 date-released: 2025-11-05
-url: "[TO BE ADDED - URL to repository]"
+url: "https://github.com/paulgp/GPHK_JEP_Replication_Package"
 license: CC-BY-4.0
 keywords:
   - econometrics
   - replication
-  - [TO BE ADDED BY AUTHORS]
+  - instrumental variables
+  - leniency design
+  - examiner design
+  - judge fixed effects
+  - patents
 references:
   - type: article
     authors:

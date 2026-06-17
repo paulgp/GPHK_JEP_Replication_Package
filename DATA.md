@@ -11,7 +11,7 @@ This replication package uses the following data files:
 - `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_DataForTableIA11.dta` (58 MB)
 
 **Source:**
-Farre-Mensa, Joan, Deepak Hegde, and Alexander Ljungqvist. 2020. "Replication data for: What Is a Patent Worth? Evidence from the U.S. Patent 'Lottery'." Journal of Finance Data and Code Repository. https://doi.org/10.5281/zenodo.3820149
+Farre-Mensa, Joan, Deepak Hegde, and Alexander Ljungqvist. 2020. "Replication data for: What Is a Patent Worth? Evidence from the U.S. Patent 'Lottery'." Journal of Finance Supplementary Materials, Wiley Online Library [distributor]. https://doi.org/10.1111/jofi.12867
 
 **Description:**
 These datasets contain information on U.S. patent applications and their outcomes, merged with firm-level data. The main dataset (`MainData_NETSscrambled.dta`) includes:
@@ -26,7 +26,7 @@ The NETS (National Establishment Time-Series) data in these files has been scram
 - Results involving NETS variables will differ from the published paper
 - The code functionality can still be verified and understood
 
-Tables affected by NETS scrambling include Table 1 (Panels A-B), Table 2 (cols. 2-3), Table 3 (col. 2), Table 4, Table 6, Figure 2, and various Internet Appendix tables.
+Tables in the *original Farre-Mensa et al. (2020) paper* affected by NETS scrambling include Table 1 (Panels A-B), Table 2 (cols. 2-3), Table 3 (col. 2), Table 4, Table 6, Figure 2, and various Internet Appendix tables. **None of the analyses in this replication package use NETS variables**, so all results produced by `create_final_tables.R` are unaffected by the scrambling.
 
 ### 2. Patent Classification Data
 
@@ -42,10 +42,9 @@ This file maps USPTO patent art classes to three analytical groups (Group I, Gro
 ## Data Access
 
 **Farre-Mensa et al. (2020) Data:**
-- Available from: Journal of Finance Data and Code Repository
-- DOI: 10.5281/zenodo.3820149
-- Access: Publicly available
-- License: Creative Commons Attribution 4.0 International
+- Available from: Journal of Finance Supplementary Materials, Wiley Online Library [distributor]
+- DOI: 10.1111/jofi.12867
+- Access: Publicly available (no registration or fees); distributed as supplementary materials accompanying the published article
 
 **Patent Classification Data:**
 - Included in this replication package

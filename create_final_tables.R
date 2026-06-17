@@ -20,6 +20,9 @@ library(ggplot2)
 dblue <- rgb(0, 114, 178, maxColorValue = 255)
 dred <- rgb(213, 94, 0, maxColorValue = 255)
 
+# Create output directory if it does not already exist
+dir.create("final_tables", showWarnings = FALSE)
+
 # Table 1: Summary statistics -------------------------------------------------
 
 # Prepare data and variables
@@ -69,15 +72,15 @@ fmt <- function(d, digits = digits) {
 }
 
 # Function to estimate mean, standard deviation, and number of observations
-summ_stats <- function(outcome) {
+summ_stats <- function(outcome, digits = 3) {
     sample <- fm %>%
         filter(!is.na(!!sym(outcome))) # Filter out NA values for the outcome variable
     ujive <- ujive(paste0(outcome, " ~ dallowed + ind_year | examiner"),
         data = sample
     )
     cbind(
-        fmt(mean(sample[-ujive$drop_obs, outcome]), 3),
-        fmt(sd(sample[-ujive$drop_obs, outcome]), 3),
+        fmt(mean(sample[-ujive$drop_obs, outcome]), digits),
+        fmt(sd(sample[-ujive$drop_obs, outcome]), digits),
         fmt(ujive$IVData$n, 0)
     )
 }
@@ -100,7 +103,7 @@ table_1 <- cbind(
         summ_stats("follow_up_citation"), summ_stats("all_cites5"), summ_stats("dallowed"),
         summ_stats("group_i"), summ_stats("group_ii"), summ_stats("group_iii"),
         summ_stats("published_claims"), summ_stats("rounds_before_patent_APP"),
-        summ_stats("startup_count"), summ_stats("grant_eu"), summ_stats("grant_jp"),
+        summ_stats("startup_count", digits = 1), summ_stats("grant_eu"), summ_stats("grant_jp"),
         summ_stats("lag_app_to_first_action")
     )
 )
@@ -191,16 +194,18 @@ estimate_IVs <- function(outcome) {
     orig_leniency <- ujive(paste0(outcome, " ~ dallowed + ind_year | orig_leniency"),
         data = sample[-dummy_est$drop_obs, ]
     )
+    # Record the estimation sample size (reported in the table notes, not a column)
+    te_n[[outcome]] <<- dummy_est$IVData$n
     cbind(
         mergeest(dummy_est, digits = 3, est_types = c(3)),
         mergeest(orig_leniency, digits = 3, est_types = c(2)),
         mergeest(dummy_est, digits = 3, est_types = c(2)),
-        mergeest(dummy_est, digits = 3, est_types = c(1)),
-        rbind(fmt(dummy_est$IVData$n, 0), "")
+        mergeest(dummy_est, digits = 3, est_types = c(1))
     )
 }
 
 # Create table 3
+te_n <- integer(0) # collects the estimation N for each treatment-effect specification
 table_3 <- cbind(
     rbind(
         "Any subsequent application", "", "Log(1 + \\# subsequent applications)", "",
@@ -221,6 +226,9 @@ table_3 <- paste0(table_3, "\\\\")
 
 # Write the table to a file
 writeLines(table_3, "final_tables/table_3_treatment_effect_estimates.tex")
+
+# Confirm the sample size stated in the Table 3 notes ("32,514 in all specifications")
+stopifnot(length(unique(te_n)) == 1)
 
 
 ## Estimate with additional controls
@@ -243,17 +251,19 @@ estimate_IVs_controls <- function(outcome) {
         ),
         data = sample[-dummy_est$drop_obs, ]
     )
+    # Record the estimation sample size (reported in the table notes, not a column)
+    te_n_controls[[outcome]] <<- dummy_est$IVData$n
     cbind(
         mergeest(dummy_est, digits = 3, est_types = c(3)),
         mergeest(orig_leniency, digits = 3, est_types = c(2)),
         mergeest(dummy_est, digits = 3, est_types = c(2)),
-        mergeest(dummy_est, digits = 3, est_types = c(1)),
-        rbind(fmt(dummy_est$IVData$n, 0), "")
+        mergeest(dummy_est, digits = 3, est_types = c(1))
     )
 }
 
-# Create table 3 with additional controls
-table_3_A <- cbind(
+# Create appendix table 1 (treatment effects with additional controls)
+te_n_controls <- integer(0) # collects the estimation N for each specification
+appendix_table_1 <- cbind(
     rbind(
         "Any subsequent application", "", "Log(1 + \\# subsequent applications)", "",
         "Any subsequent approved application", "", "Log(1 + \\# subsequent approved applications)", "",
@@ -268,15 +278,27 @@ table_3_A <- cbind(
         estimate_IVs_controls("ln_all_cites5")
     )
 )
-table_3_A <- apply(table_3_A, 1, function(x) paste0(x, collapse = " & "))
-table_3_A <- paste0(table_3_A, "\\\\")
+appendix_table_1 <- apply(appendix_table_1, 1, function(x) paste0(x, collapse = " & "))
+appendix_table_1 <- paste0(appendix_table_1, "\\\\")
 
 # Write the table to a file
-writeLines(table_3_A, "final_tables/table_3_treatment_effect_estimates_with_controls.tex")
+writeLines(appendix_table_1, "final_tables/appendix_table_1_treatment_effect_estimates_with_controls.tex")
+
+# Confirm the sample size stated in the Table 3 and Appendix Table 1 notes
+# ("32,514 in all specifications"). Written to file so the hardcoded value in the
+# LaTeX table notes can be verified against the estimation output.
+stopifnot(length(unique(te_n_controls)) == 1)
+writeLines(
+    c(
+        paste0("Table 3 estimation sample size (all specifications): ", format(unique(te_n), big.mark = ",")),
+        paste0("Appendix Table 1 estimation sample size (all specifications): ", format(unique(te_n_controls), big.mark = ","))
+    ),
+    "final_tables/treatment_effect_sample_sizes.txt"
+)
 
 
 
-# 4. Monotonicity checks ------------------------------------------------------
+# Monotonicity check figures ---------------------------------------------------
 
 # Prepare data and variables
 fm <- read.dta13("jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta")
@@ -464,7 +486,7 @@ ggsave("final_tables/monotonicity_check_total_cites.png", width = 10, height = 3
 
 
 
-# 5. Complier characteristics -------------------------------------------------
+# Table 4: Complier characteristics --------------------------------------------
 
 # Prepare data and variables
 fm <- read.dta13("jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta")
@@ -517,7 +539,7 @@ mergeest <- function(est, digits = 3, est_types = c(3)) {
 ## Estimate without controls
 
 # Function to estimate complier characteristics
-estimate_complier_characteristics <- function(outcome) {
+estimate_complier_characteristics <- function(outcome, digits = 3) {
     sample <- fm %>%
         filter(!is.na(!!sym(outcome))) # Filter out NA values for the outcome variable
     ujive <- ujive(paste0("I(", outcome, " * dallowed_dnotallowed) ~ dallowed_dnotallowed + ind_year | examiner"),
@@ -525,14 +547,14 @@ estimate_complier_characteristics <- function(outcome) {
     )
     mean <- mean(sample[-ujive$drop_obs, outcome])
     cbind(
-        rbind(fmt(mean, 3), ""),
-        mergeest(ujive, digits = 3, est_types = c(3)),
+        rbind(fmt(mean, digits), ""),
+        mergeest(ujive, digits = digits, est_types = c(3)),
         rbind(fmt(ujive$IVData$n, 0), "")
     )
 }
 
-# Create table 5
-table_5 <- cbind(
+# Create table 4
+table_4 <- cbind(
     rbind(
         "Patent class group I", "", "Patent class group II", "",
         "Patent class group III", "", "\\# independent claims in application", "",
@@ -545,22 +567,22 @@ table_5 <- cbind(
         estimate_complier_characteristics("group_iii"),
         estimate_complier_characteristics("published_claims"),
         estimate_complier_characteristics("rounds_before_patent_APP"),
-        estimate_complier_characteristics("startup_count"),
+        estimate_complier_characteristics("startup_count", digits = 1),
         estimate_complier_characteristics("grant_eu"),
         estimate_complier_characteristics("grant_jp")
     )
 )
-table_5 <- apply(table_5, 1, function(x) paste0(x, collapse = " & "))
-table_5 <- paste0(table_5, "\\\\")
+table_4 <- apply(table_4, 1, function(x) paste0(x, collapse = " & "))
+table_4 <- paste0(table_4, "\\\\")
 
 # Write the complier characteristics table to a file
-writeLines(table_5, "final_tables/table_5_complier_characteristics.tex")
+writeLines(table_4, "final_tables/table_4_complier_characteristics.tex")
 
 
 ## Estimate with additional controls
 
 # Function to estimate complier characteristics with additional controls
-estimate_complier_characteristics_controls <- function(outcome) {
+estimate_complier_characteristics_controls <- function(outcome, digits = 3) {
     sample <- fm %>%
         filter(!is.na(!!sym(outcome))) # Filter out NA values for the outcome variable
     ujive <- ujive(paste0("I(", outcome, " * dallowed_dnotallowed) ~ dallowed_dnotallowed + ind_year + hq_state_fe + published_claims_control + published_claims_missing + rounds_before_patent_APP + startup_count | examiner"),
@@ -568,14 +590,14 @@ estimate_complier_characteristics_controls <- function(outcome) {
     )
     mean <- mean(sample[-ujive$drop_obs, outcome])
     cbind(
-        rbind(fmt(mean, 3), ""),
-        mergeest(ujive, digits = 3, est_types = c(3)),
+        rbind(fmt(mean, digits), ""),
+        mergeest(ujive, digits = digits, est_types = c(3)),
         rbind(fmt(ujive$IVData$n, 0), "")
     )
 }
 
-# Create table 5 with additional controls
-table_5_A <- cbind(
+# Create appendix table 2 (complier characteristics with additional controls)
+appendix_table_2 <- cbind(
     rbind(
         "Patent class group I", "", "Patent class group II", "",
         "Patent class group III", "", "\\# independent claims in application", "",
@@ -588,13 +610,13 @@ table_5_A <- cbind(
         estimate_complier_characteristics_controls("group_iii"),
         estimate_complier_characteristics_controls("published_claims"),
         estimate_complier_characteristics_controls("rounds_before_patent_APP"),
-        estimate_complier_characteristics_controls("startup_count"),
+        estimate_complier_characteristics_controls("startup_count", digits = 1),
         estimate_complier_characteristics_controls("grant_eu"),
         estimate_complier_characteristics_controls("grant_jp")
     )
 )
-table_5_A <- apply(table_5_A, 1, function(x) paste0(x, collapse = " & "))
-table_5_A <- paste0(table_5_A, "\\\\")
+appendix_table_2 <- apply(appendix_table_2, 1, function(x) paste0(x, collapse = " & "))
+appendix_table_2 <- paste0(appendix_table_2, "\\\\")
 
 # Write the complier characteristics table with additional controls to a file
-writeLines(table_5_A, "final_tables/table_5_complier_characteristics_with_controls.tex")
+writeLines(appendix_table_2, "final_tables/appendix_table_2_complier_characteristics_with_controls.tex")

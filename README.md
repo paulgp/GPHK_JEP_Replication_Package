@@ -1,4 +1,6 @@
-# Replication Package: Leniency Designs: An Operator's Manual
+# Data and Code for: Leniency Designs: An Operator's Manual
+
+**Authors:** Paul Goldsmith-Pinkham, Peter Hull, and Michal Kolesár
 
 ## Data Availability and Provenance Statements
 
@@ -20,12 +22,11 @@ All data used in this replication package are publicly available or included in 
 #### Data Source 1: Farre-Mensa, Hegde, and Ljungqvist (2020) Journal of Finance Replication Data
 
 **Citation:**
-Farre-Mensa, Joan, Deepak Hegde, and Alexander Ljungqvist. 2020. "Replication data for: What Is a Patent Worth? Evidence from the U.S. Patent 'Lottery'." Journal of Finance Data and Code Repository. https://onlinelibrary.wiley.com/doi/full/10.1111/jofi.12867
+Farre-Mensa, Joan, Deepak Hegde, and Alexander Ljungqvist. 2020. "Replication data for: What Is a Patent Worth? Evidence from the U.S. Patent 'Lottery'." Journal of Finance Supplementary Materials, Wiley Online Library [distributor]. https://doi.org/10.1111/jofi.12867
 
 **Data Files:**
 - `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta` (23 MB)
-- `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_DataForTableIA11.dta` (58 MB)
-- `artclasses_groups_raw.csv` (7 KB)
+- `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_DataForTableIA11.dta` (58 MB; included for completeness from the original deposit, not used by the replication code)
 
 **Availability:**
 - Publicly available
@@ -38,16 +39,27 @@ Farre-Mensa, Joan, Deepak Hegde, and Alexander Ljungqvist. 2020. "Replication da
 - No special agreements needed
 
 **Important Note:**
-The NETS (National Establishment Time-Series) variables in the main dataset have been scrambled to comply with data sharing restrictions. This means analyses involving NETS variables can be run but will produce different results than the original Farre-Mensa et al. paper. See DATA.md for more details.
+The NETS (National Establishment Time-Series) variables in the main dataset have been scrambled to comply with data sharing restrictions. This means analyses involving NETS variables can be run but will produce different results than the original Farre-Mensa et al. paper. None of the analyses in this replication package use NETS variables, so the results in this package are unaffected by the scrambling. See DATA.md for more details.
 
+#### Data Source 2: Patent Art Class Groupings
+
+**Citation:**
+Created by the authors, based on the USPTO art class groupings used in Farre-Mensa, Hegde, and Ljungqvist (2020).
+
+**Data Files:**
+- `artclasses_groups_raw.csv` (7 KB)
+
+**Availability:**
+- Included in this replication package
+- No access restrictions
 
 ## Dataset List
 
-| Data File | Source | Provided | File Size | Observations | Variables |
-|-----------|--------|----------|-----------|--------------|-----------|
-| `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta` | Farre-Mensa et al. (2020) | Yes | 23 MB | [varies by specification] | Patent applications and firm outcomes |
-| `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_DataForTableIA11.dta` | Farre-Mensa et al. (2020) | Yes | 58 MB | [varies] | Alternative dataset for robustness checks |
-| `artclasses_groups_raw.csv` | Farre-Mensa et al. (2020) | Yes | 7 KB | [number of art classes] | Patent classification mappings |
+| Data File | Source | Provided | File Size | Observations | Variables | Used by Code |
+|-----------|--------|----------|-----------|--------------|-----------|--------------|
+| `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta` | Farre-Mensa et al. (2020) | Yes | 23 MB | 34,435 | 194 | Yes |
+| `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_DataForTableIA11.dta` | Farre-Mensa et al. (2020) | Yes | 58 MB | 1,132,220 | 22 | No (included for completeness from the original deposit) |
+| `artclasses_groups_raw.csv` | Authors | Yes | 7 KB | 505 | 2 | Yes |
 
 ## Computational Requirements
 
@@ -98,7 +110,7 @@ The code should work on other platforms (Windows, Linux) with the same R and pac
 ### Main Replication Script
 
 **File:** `create_final_tables.R`
-- **Lines:** 601
+- **Lines:** 603
 - **Purpose:** Main replication script that reproduces all tables and figures in the paper
 - **Language:** R
 - **Dependencies:** See requirements.txt
@@ -110,21 +122,20 @@ The code should work on other platforms (Windows, Linux) with the same R and pac
 4. Estimates treatment effects using instrumental variables (IV) methods
 5. Generates summary statistics (Table 1)
 6. Performs balance checks (Table 2)
-7. Estimates treatment effect specifications (Table 3)
-8. Analyzes complier characteristics (Table 5)
-9. Creates monotonicity check figures
+7. Estimates treatment effect specifications (Table 3; Appendix Table 1 with additional controls)
+8. Creates monotonicity check figures
+9. Analyzes complier characteristics (Table 4; Appendix Table 2 with additional controls)
 10. Exports all results to `final_tables/` directory
 
 ### Code Structure
 
-The script is organized into clearly marked sections:
-- Setup and package loading (lines 1-18)
-- Data loading and preparation (lines 20-100)
-- Table 1: Summary statistics (lines 102-200)
-- Table 2: Balance checks (lines 202-300)
-- Table 3: Treatment effect estimates (lines 302-400)
-- Monotonicity checks and figures (lines 402-500)
-- Table 5: Complier characteristics (lines 502-600)
+The script is organized into clearly marked sections (section headers in the code):
+- Setup and package loading (lines 1-24)
+- Table 1: Summary statistics, including data loading and preparation (lines 26-114)
+- Table 2: Balance checks (lines 118-152)
+- Table 3 and Appendix Table 1: Treatment effect estimates, without and with controls (lines 155-278)
+- Monotonicity check figures (lines 282-466)
+- Table 4 and Appendix Table 2: Complier characteristics, without and with controls (lines 470-603)
 
 ## Instructions for Replicators
 
@@ -159,19 +170,19 @@ JEP_GPHK_Replication_Package/
 
 ### Step 3: Run the Replication
 
-1. Set your working directory to the `JEP_Ari_Code/` folder
+1. Set your working directory to the root of the replication package (the folder containing `create_final_tables.R`)
 2. Run the main script:
 
 ```r
 # From within R:
-setwd("path/to/code")
+setwd("path/to/JEP_GPHK_Replication_Package")
 source("create_final_tables.R")
 ```
 
 Or from the command line:
 
 ```bash
-cd path/to/code
+cd path/to/JEP_GPHK_Replication_Package
 Rscript create_final_tables.R
 ```
 
@@ -183,9 +194,9 @@ After the script completes, verify that the following files exist in `final_tabl
 - `table_1_summary_statistics.tex`
 - `table_2_balance_checks.tex`
 - `table_3_treatment_effect_estimates.tex`
-- `table_3_treatment_effect_estimates_with_controls.tex`
-- `table_5_complier_characteristics.tex`
-- `table_5_complier_characteristics_with_controls.tex`
+- `table_4_complier_characteristics.tex`
+- `appendix_table_1_treatment_effect_estimates_with_controls.tex`
+- `appendix_table_2_complier_characteristics_with_controls.tex`
 
 **Figures (PNG format):**
 - `monotonicity_check_total_appl.png`
@@ -196,17 +207,15 @@ After the script completes, verify that the following files exist in `final_tabl
 
 | Table/Figure | Program | Line Numbers | Output File |
 |--------------|---------|--------------|-------------|
-| Table 1: Summary Statistics | `create_final_tables.R` | Lines 102-200 | `final_tables/table_1_summary_statistics.tex` |
-| Table 2: Balance Checks | `create_final_tables.R` | Lines 202-300 | `final_tables/table_2_balance_checks.tex` |
-| Table 3: Treatment Effect Estimates (no controls) | `create_final_tables.R` | Lines 302-400 | `final_tables/table_3_treatment_effect_estimates.tex` |
-| Table 3: Treatment Effect Estimates (with controls) | `create_final_tables.R` | Lines 302-400 | `final_tables/table_3_treatment_effect_estimates_with_controls.tex` |
-| Figure: Monotonicity Check - Applications | `create_final_tables.R` | Lines 402-500 | `final_tables/monotonicity_check_total_appl.png` |
-| Figure: Monotonicity Check - Approvals | `create_final_tables.R` | Lines 402-500 | `final_tables/monotonicity_check_total_approved.png` |
-| Figure: Monotonicity Check - Citations | `create_final_tables.R` | Lines 402-500 | `final_tables/monotonicity_check_total_cites.png` |
-| Table 5: Complier Characteristics (no controls) | `create_final_tables.R` | Lines 502-600 | `final_tables/table_5_complier_characteristics.tex` |
-| Table 5: Complier Characteristics (with controls) | `create_final_tables.R` | Lines 502-600 | `final_tables/table_5_complier_characteristics_with_controls.tex` |
-
-*Note: Line numbers are approximate ranges and indicated for orientation purposes.*
+| Table 1: Summary Statistics | `create_final_tables.R` | Lines 26-114 | `final_tables/table_1_summary_statistics.tex` |
+| Table 2: Balance Checks | `create_final_tables.R` | Lines 118-152 | `final_tables/table_2_balance_checks.tex` |
+| Table 3: Treatment Effect Estimates | `create_final_tables.R` | Lines 155-226 | `final_tables/table_3_treatment_effect_estimates.tex` |
+| Table 4: Complier Characteristics | `create_final_tables.R` | Lines 470-560 | `final_tables/table_4_complier_characteristics.tex` |
+| Figure: Monotonicity Check - Applications | `create_final_tables.R` | Lines 282-406 | `final_tables/monotonicity_check_total_appl.png` |
+| Figure: Monotonicity Check - Approvals | `create_final_tables.R` | Lines 408-436 | `final_tables/monotonicity_check_total_approved.png` |
+| Figure: Monotonicity Check - Citations | `create_final_tables.R` | Lines 438-466 | `final_tables/monotonicity_check_total_cites.png` |
+| Appendix Table 1: Treatment Effect Estimates (with controls) | `create_final_tables.R` | Lines 229-278 | `final_tables/appendix_table_1_treatment_effect_estimates_with_controls.tex` |
+| Appendix Table 2: Complier Characteristics (with controls) | `create_final_tables.R` | Lines 563-603 | `final_tables/appendix_table_2_complier_characteristics_with_controls.tex` |
 
 ## References
 
@@ -241,4 +250,4 @@ For more detailed information about the data sources and variables, see:
 ---
 
 *This README was prepared following the guidelines of the American Economic Association Data Editor.*
-*Last updated: 2025-11-05*
+*Last updated: 2026-06-12*
