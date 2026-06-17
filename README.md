@@ -26,7 +26,6 @@ Farre-Mensa, Joan, Deepak Hegde, and Alexander Ljungqvist. 2020. "Replication da
 
 **Data Files:**
 - `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta` (23 MB)
-- `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_DataForTableIA11.dta` (58 MB; included for completeness from the original deposit, not used by the replication code)
 
 **Availability:**
 - Publicly available
@@ -58,7 +57,6 @@ Created by the authors, based on the USPTO art class groupings used in Farre-Men
 | Data File | Source | Provided | File Size | Observations | Variables | Used by Code |
 |-----------|--------|----------|-----------|--------------|-----------|--------------|
 | `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta` | Farre-Mensa et al. (2020) | Yes | 23 MB | 34,435 | 194 | Yes |
-| `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_DataForTableIA11.dta` | Farre-Mensa et al. (2020) | Yes | 58 MB | 1,132,220 | 22 | No (included for completeness from the original deposit) |
 | `artclasses_groups_raw.csv` | Authors | Yes | 7 KB | 505 | 2 | Yes |
 
 ## Computational Requirements
@@ -163,8 +161,7 @@ JEP_GPHK_Replication_Package/
 ├── create_final_tables.R
 ├── artclasses_groups_raw.csv
 ├── jofi12867-sup-0002-replication-code/
-│   ├── Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta
-│   └── Farre-Mensa_Hegde_Ljungqvist_JF2019_DataForTableIA11.dta
+│   └── Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta
 └── final_tables/  (will be created if it doesn't exist)
 ```
 

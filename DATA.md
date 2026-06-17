@@ -8,13 +8,12 @@ This replication package uses the following data files:
 
 **Files:**
 - `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_MainData_NETSscrambled.dta` (23 MB)
-- `jofi12867-sup-0002-replication-code/Farre-Mensa_Hegde_Ljungqvist_JF2019_DataForTableIA11.dta` (58 MB)
 
 **Source:**
 Farre-Mensa, Joan, Deepak Hegde, and Alexander Ljungqvist. 2020. "Replication data for: What Is a Patent Worth? Evidence from the U.S. Patent 'Lottery'." Journal of Finance Supplementary Materials, Wiley Online Library [distributor]. https://doi.org/10.1111/jofi.12867
 
 **Description:**
-These datasets contain information on U.S. patent applications and their outcomes, merged with firm-level data. The main dataset (`MainData_NETSscrambled.dta`) includes:
+This dataset contains information on U.S. patent applications and their outcomes, merged with firm-level data. The dataset (`MainData_NETSscrambled.dta`) includes:
 - Patent application characteristics (art unit, examiner, application year)
 - Patent outcomes (approval/rejection, citations, claims)
 - Firm-level outcomes from various sources
